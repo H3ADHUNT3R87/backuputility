@@ -1,4 +1,4 @@
-# 🛡️ BackUp Utility — Backup-Programm für Windows (v1.7.1)
+# 🛡️ BackUp Utility — Backup-Programm für Windows (v1.7.2)
 
 Ein eigenes Backup-Programm nach dem Vorbild von Veeam: **Sobald die vorher ausgewählte externe Festplatte angesteckt wird, startet automatisch ein Backup der vorher festgelegten Ordner/Dateien.**
 
@@ -19,7 +19,7 @@ Spätere Updates laufen wie gehabt über die `BackUpUtilityUpdate.exe` (ZIP in d
 
 | Datei/Ordner | Zweck |
 |---|---|
-| **`BackUpUtilitySetup.exe`** (Installer) · **`BackUpUtility_v1.7.1_Windows.zip`** (Paket) | ⭐ **Das fertige Paket für Windows** — entpacken, EXE starten, fertig |
+| **`BackUpUtilitySetup.exe`** (Installer) · **`BackUpUtility_v1.7.2_Windows.zip`** (Paket) | ⭐ **Das fertige Paket für Windows** — entpacken, EXE starten, fertig |
 | `BackUpUtility/BackUpUtility.exe` | Das Programm (Fenster + Hintergrund-Agent in einer EXE) |
 | `BackUpUtility/BackUpUtilityKonsole.exe` | Konsole-Befehle für Profis (`-backupnow`, `-watch`, `-autostart`) |
 | `BackUpUtility/BackUpUtilityUpdate.exe` | Der Updater — spielt neue Versionen per Doppelklick ein |
@@ -123,9 +123,27 @@ cd go-src
 CGO_ENABLED=0 GOOS=windows GOARCH=amd64 go build -trimpath -ldflags "-H=windowsgui -s -w" -o BackUpUtility.exe ./cmd/backuputility
 CGO_ENABLED=0 GOOS=windows GOARCH=amd64 go build -trimpath -ldflags "-s -w" -o BackUpUtilityKonsole.exe ./cmd/konsole
 CGO_ENABLED=0 GOOS=windows GOARCH=amd64 go build -trimpath -ldflags "-s -w" -o BackUpUtilityUpdate.exe ./cmd/updater
+CGO_ENABLED=0 GOOS=windows GOARCH=amd64 go build -trimpath -ldflags "-H=windowsgui -s -w" -o BackUpUtilitySetup.exe ./cmd/setup
 ```
 
-Version steckt jeweils in `main.go` (`var version = "…"`). Einfach in diesem Chat sagen „gib mir ein Update auf v1.4“ — ich baue die neue EXE inkl. passender `update_info.json`.
+Version steckt jeweils in `main.go` (`var version = "…"`) bzw. im Installer in `cmd/setup/logic.go` (`var setupVersion`). Einfach in diesem Chat sagen „gib mir ein Update auf v1.4" — ich baue die neue EXE inkl. passender `update_info.json`.
+
+### 📤 Upload nach GitHub (Workflow mit dem Agenten)
+
+**Stehende Regel an den Agenten:** Wenn hier ein neues ZIP/Update gebaut wird, das auf GitHub soll, **frag den Nutzer zuerst nach einem frischen Token** — Tokens werden aus Sicherheitsgründen nach Gebrauch gelöscht bzw. laufen ab.
+
+Der Ablauf (von hier aus):
+1. **Token vom Nutzer abfragen:** GitHub → Settings → Developer settings → *Fine-grained tokens* → Generate: Repository access = `H3ADHUNT3R87/backuputility` (oder *All repositories*), Permissions = **Contents: Read and write** (+ **Administration: Read and write**, falls das Repo noch nicht existiert). Token wird nur im Befehls-Header benutzt, nie in Dateien gespeichert.
+2. **Repo-Dateien hochladen** (je Datei ein `PUT`):
+   `PUT https://api.github.com/repos/H3ADHUNT3R87/backuputility/contents/<pfad>` mit JSON `{"message":"…","content":"<base64>"}` — bei Updates vorher den `sha` der Datei holen und mitschicken.
+3. **Release anlegen:**
+   `POST https://api.github.com/repos/…/releases` mit `{"tag_name":"v1.7.2","name":"BackUp Utility v1.7.2","body":"Changelog"}`.
+4. **Assets anhängen:**
+   `POST https://uploads.github.com/repos/…/releases/<id>/assets?name=BackUpUtilitySetup.exe` (Content-Type `application/octet-stream`, Binärdaten im Body) — für Setup-EXE und ZIP.
+5. **Prüfen (ohne Token):** `GET https://api.github.com/repos/…/releases/latest` + Download-Test von `releases/latest/download/…`. Der Installer sucht automatisch die *neueste* Release.
+6. **Nutzer anweisen, den Token danach zu löschen.**
+
+Der Installer hat den Repo-Namen fest eingebaut (`defaultRepo` in `cmd/setup/gui_windows.go`) — bei Repo-Umzug dort anpassen und neu bauen. GitHub-API mag via Python-`urllib` gelegentlich 404/403 liefern; mit `curl` funktioniert der gleiche Aufruf zuverlässig.
 
 ---
 
