@@ -355,7 +355,7 @@ func runGUI(hidden bool) {
 		winH = 520
 	}
 	mw.SetClientSize(walk.Size{Width: winW, Height: winH})
-	mw.SetMinMaxSize(walk.Size{Width: 480, Height: 520}, walk.Size{Width: 0, Height: 0})
+	mw.SetMinMaxSize(walk.Size{Width: 480, Height: 320}, walk.Size{Width: 0, Height: 0})
 
 	// ---- Helfer ----
 	newRow := func(parent walk.Container) *walk.Composite {
