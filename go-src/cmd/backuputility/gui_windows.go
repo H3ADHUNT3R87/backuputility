@@ -110,18 +110,42 @@ var scroll childScroll
 // Containers. Die Leiste bleibt immer sichtbar und wird nur aktiv/taub
 // geschaltet (EnableScrollBar veraendert kein Layout — Flackern damit
 // ausgeschlossen).
-func updateCompositeScroll(body *walk.Composite, mw *walk.MainWindow, mwClientH int) {
+func updateCompositeScroll(body *walk.Composite) {
 	if scroll.updating {
 		return
 	}
 	scroll.updating = true
 	defer func() { scroll.updating = false }()
 
-	scroll.contentH = body.ClientBoundsPixels().Height
-	scroll.visibleH = mwClientH - body.BoundsPixels().Y
+	// Sichtbarer Ausschnitt = Client-Hoehe des Scroll-Containers selbst
+	// (der Container ist das Fenster; sein Inhalt ueberragt ihn).
+	scroll.visibleH = body.ClientBoundsPixels().Height
 	if scroll.visibleH < 1 {
 		scroll.visibleH = 1
 	}
+
+	// Inhaltshoehe = unterster Kind-Boden relativ zum Container. Beim
+	// Scrollen liegen die Kinder um scroll.pos HOEHER als im Layout
+	// (ScrollWindowEx verschiebt sie physisch) — ohne die Korrektur
+	// wuerde die gemessene Hoehe beim Scrollen schrumpfen, die Leiste
+	// "pulsieren" und das untere Stueck unerreichbar bleiben.
+	// +12 = unterer Layout-Rand (VFar).
+	contentH := 0
+	wl := body.Children()
+	for i := 0; i < wl.Len(); i++ {
+		w, ok := wl.At(i).(walk.Window)
+		if !ok || !w.Visible() {
+			continue
+		}
+		b := w.BoundsPixels()
+		if bottom := b.Y + b.Height; bottom > contentH {
+			contentH = bottom
+		}
+	}
+	contentH += scroll.pos + 12
+	scroll.contentH = contentH
+
+	oldPos := scroll.pos
 	maxPos := scroll.contentH - scroll.visibleH
 	if maxPos < 0 {
 		maxPos = 0
@@ -131,6 +155,12 @@ func updateCompositeScroll(body *walk.Composite, mw *walk.MainWindow, mwClientH 
 	}
 	if scroll.pos < 0 {
 		scroll.pos = 0
+	}
+	if scroll.pos != oldPos {
+		// Nach Inhalts-Aenderungen die Kinder wieder an die geklemmte
+		// Position anpassen (gleicher Shift wie beim Scrollen).
+		procScrollWindowEx.Call(uintptr(body.Handle()), 0,
+			uintptr(-(scroll.pos - oldPos)), 0, 0, 0, 0, uintptr(swScrollChildren|swInvalidate))
 	}
 	si := win.SCROLLINFO{
 		CbSize: uint32(unsafe.Sizeof(win.SCROLLINFO{})),
@@ -165,7 +195,7 @@ func scrollCompositeBy(body *walk.Composite, delta int) {
 		// dy<0 bewegt den Inhalt nach oben = weiter nach unten scrollen
 		procScrollWindowEx.Call(uintptr(body.Handle()), 0,
 			uintptr(-(scroll.pos - old)), 0, 0, 0, 0, uintptr(swScrollChildren|swInvalidate))
-		updateCompositeScroll(body, nil, 0)
+		updateCompositeScroll(body)
 	}
 }
 
@@ -209,7 +239,7 @@ func subclassScrollBody(body *walk.Composite) {
 				}
 				r := win.CallWindowProc(scroll.wndProc, hwnd, msg, wp, lp)
 				scroll.pos = 0 // walk hat die Kinder neu angeordnet
-				updateCompositeScroll(body, nil, 0)
+				updateCompositeScroll(body)
 				return r
 			}
 			return win.CallWindowProc(scroll.wndProc, hwnd, msg, wp, lp)
@@ -218,6 +248,15 @@ func subclassScrollBody(body *walk.Composite) {
 
 // darkTheme schaltet Windows-Steuerelemente in den Dunkelmodus
 // (Scrollbalken, ComboBox, Buttons, ProgressBar — Windows 10 1809+).
+// darkThemeScrollbarHWND setzt das korrigierte Darkmode-Theme fuer
+// Fenster-Scrollleisten. DarkMode_Explorer rendert an Fenstern
+// angebrachte Standard-Scrollleisten bekanntermaßen OHNE Pfeiltasten;
+// DarkMode_CorrectedScrollbar behebt genau das.
+func darkThemeScrollbarHWND(h win.HWND) {
+	name, _ := syscall.UTF16PtrFromString("DarkMode_CorrectedScrollbar")
+	setWindowThemeProc.Call(uintptr(h), 0, uintptr(unsafe.Pointer(name)))
+}
+
 func darkThemeHWND(h win.HWND) {
 	name, _ := syscall.UTF16PtrFromString("DarkMode_Explorer")
 	// 3. Parameter (SubIdList) MUSS nil sein — walk ruft SetWindowTheme
@@ -334,7 +373,10 @@ func runGUI(hidden bool) {
 	// Rahmen und Maximieren verhalten sich 100 % nativ.
 	scrollBody, _ := walk.NewCompositeWithStyle(mw, win.WS_VSCROLL)
 	scrollBody.SetBackground(bg)
-	darkTheme(scrollBody)
+	// Korrigiertes Darkmode-Theme: DarkMode_Explorer haengt an an
+	// Fenstern angebrachteten Standard-Scrollleisten die Pfeiltasten
+	// weg (bekannter Windows-Bug) — CorrectedScrollbar zeichnet sie.
+	darkThemeScrollbarHWND(scrollBody.Handle())
 	svl := walk.NewVBoxLayout()
 	svl.SetMargins(walk.Margins{HNear: 14, VNear: 10, HFar: 14, VFar: 12})
 	svl.SetSpacing(8)
@@ -729,7 +771,7 @@ func runGUI(hidden bool) {
 				r.Date, r.Copied, r.Skipped, r.Errors, r.Result))
 		}
 
-		updateCompositeScroll(scrollBody, mw, mw.ClientBoundsPixels().Height)
+		updateCompositeScroll(scrollBody)
 	}
 
 	// ---- Ereignisse ----
@@ -1025,7 +1067,7 @@ func runGUI(hidden bool) {
 	// Scrollbares Hauptfenster (kleine Bildschirme): Scrollleiste aktivieren
 	// und Fensterprozedur ergänzen — nach dem ersten Layout starten.
 	subclassScrollBody(scrollBody)
-	updateCompositeScroll(scrollBody, mw, mw.ClientBoundsPixels().Height)
+	updateCompositeScroll(scrollBody)
 
 	mw.Run()
 
