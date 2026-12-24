@@ -1,0 +1,132 @@
+# 🛡️ BackUp Utility — Backup-Programm für Windows (v1.7.1)
+
+Ein eigenes Backup-Programm nach dem Vorbild von Veeam: **Sobald die vorher ausgewählte externe Festplatte angesteckt wird, startet automatisch ein Backup der vorher festgelegten Ordner/Dateien.**
+
+**v1.3.0: Echtes Windows-Programmfenster** (Dunkelmodus, eigenes Logo) — kein CMD, kein Browser. Läuft optional unsichtbar im Hintergrund (Tray-Symbol) und nach jedem Neustart.
+
+![Logo](logo_banner.png)
+
+## 🌍 Installation über GitHub (ab v1.7.0)
+
+1. Auf der GitHub-Releases-Seite **`BackUpUtilitySetup.exe`** herunterladen und starten
+2. GitHub-Repository eintragen (Format `benutzer/repository`) — ist im Installer dauerhaft vorgegeben, wenn du mir den Namen sagst
+3. Installationsordner wählen (Vorschlag: `%LOCALAPPDATA%\BackUpUtility`), ggf. Autostart-Häkchen
+4. „Herunterladen & installieren" — der Installer holt sich **immer die neueste Release** direkt von GitHub
+
+Spätere Updates laufen wie gehabt über die `BackUpUtilityUpdate.exe` (ZIP in den Programmordner legen) — die ZIP gibt es dann ebenfalls auf der GitHub-Releases-Seite. *Hinweis: Das Repo muss öffentlich sein, sonst kann der Installer die Release nicht finden.*
+
+## 📦 Was ist im Ordner?
+
+| Datei/Ordner | Zweck |
+|---|---|
+| **`BackUpUtilitySetup.exe`** (Installer) · **`BackUpUtility_v1.7.1_Windows.zip`** (Paket) | ⭐ **Das fertige Paket für Windows** — entpacken, EXE starten, fertig |
+| `BackUpUtility/BackUpUtility.exe` | Das Programm (Fenster + Hintergrund-Agent in einer EXE) |
+| `BackUpUtility/BackUpUtilityKonsole.exe` | Konsole-Befehle für Profis (`-backupnow`, `-watch`, `-autostart`) |
+| `BackUpUtility/BackUpUtilityUpdate.exe` | Der Updater — spielt neue Versionen per Doppelklick ein |
+| `BackUpUtility/LIESMICH.txt` | Kurz-Anleitung (liegt auch im ZIP) |
+| `logo.png` / `logo_banner.png` | Programm-Logo (512 px / Banner) |
+| `index.html` | Design-Vorschau im Browser (nur Optik, Simulation) |
+| `backup_agent.py` | Alte Python-Variante (historisch, nicht mehr nötig) |
+| `go-src/` | Kompletter Quellcode (Go, natives Win32-GUI-Framework `walk`) |
+
+## 🧭 Erstinstallation (einmalig, ca. 5 Minuten)
+
+**1. Geeigneten Ordner wählen — wichtig!**
+Das ZIP entpacken, z. B. nach `C:\BackUpUtility` oder `%LOCALAPPDATA%\BackUpUtility`.
+⚠️ **Nicht** nach `C:\Programme\`: Das Programm legt `config.json`, `backup_log.txt` und den `update`-Ordner **neben die EXE** und braucht dort Schreibrechte.
+
+**2. Starten**
+`BackUpUtility.exe` doppelklicken → das **Programmfenster** öffnet sich.
+SmartScreen-Warnung: „Weitere Info“ → „Trotzdem ausführen“ (läuft komplett offline).
+
+**3. Einrichten (alles im Programmfenster):**
+- **Punkt 1** — „Standardordner“ klicken (Desktop, Dokumente, Bilder …) oder eigene Ordner/Dateien hinzufügen
+- **Punkt 2** — externe Festplatte anschließen → „↻ Aktualisieren“ → Platte auswählen (muss NTFS sein; exFAT/FAT32 werden nicht unterstützt)
+- **Punkt 3** — „🔌 Beim Anschließen automatisch sichern“ ist ab Werk AN; empfohlen: „🚀 Mit Windows starten“ ankreuzen → läuft künftig unsichtbar im Hintergrund
+
+**4. Testlauf — einmal verifizieren!**
+a) „▶ Jetzt sichern“ → Lauf muss fehlerfrei durchlaufen.
+b) Platte **abstecken und wieder anstecken** → jetzt muss das Backup **von selbst** starten (Verlauf/Protokoll prüfen).
+c) Wiederherstellungspunkt „Im Explorer öffnen“ und eine Datei zurückkopieren — nur wenn das klappt, ist das Backup wirklich wertvoll.
+
+**5. Fertig**
+Fortsan gilt: Platte anstecken → Backup läuft automatisch. Danach Platte abstecken & getrennt lagern.
+
+> **💡 Mehrere PCs?** Dieselbe externe Platte kann an mehreren Rechnern genutzt werden — jede Sicherung bekommt einen eigenen Zeitstempel-Ordner (`BackUpUtility\<Datum_Uhrzeit>`). Die Erstinstallation einfach auf jedem PC einmal durchlaufen.
+
+## ⚙️ Wie die Automatik funktioniert
+
+- Der Agent prüft **alle 3 Sekunden** (einstellbar), ob die festgelegte Platte angeschlossen wird (Erkennung über **Laufwerksbuchstabe UND Datenträgername** — findet sie auch, wenn Windows den Buchstaben wechselt)
+- Erkennt er sie **neu** → startet sofort die Sicherung
+- **Inkrementell per Hardlink:** Unveränderte Dateien werden aus dem letzten Wiederherstellungspunkt verknüpft — jede Sicherung dauert nur Sekunden, jeder Punkt-Ordner ist trotzdem **komplett** (Wiederherstellen = Ordner öffnen, Dateien zurückkopieren)
+- Auf der Platte landet alles unter `BackUpUtility\<Datum_Uhrzeit>\`
+- **Aufbewahrung:** nur die letzten N Punkte bleiben erhalten (Standard 7, im Programm einstellbar)
+
+## 🖥️ Fenster vs. Hintergrund
+
+| Aktion | Verhalten |
+|---|---|
+| EXE doppelklicken | Programmfenster öffnet sich (Einstellungen, Verlauf, Protokoll) |
+| Fenster-**✕** | Programm geht in den **Tray** (Hintergrund) und überwacht weiter |
+| Tray **Linksklick** | Fenster wieder anzeigen |
+| Tray **Rechtsklick** | Fenster anzeigen / Jetzt sichern / **Beenden** |
+| Häkchen „Mit Windows starten“ | Startet nach jedem Neustart **unsichtbar** (nur Tray) |
+
+## 🔄 Updates einspielen (die Update-EXE)
+
+**Ganz einfach ab v1.4.0 — nur die ZIP:**
+
+1. Neue Update-ZIP (z. B. `BackUpUtility_v1.6.0_Windows.zip`) **in den Programmordner legen** — oder die ZIP **direkt auf `BackUpUtilityUpdate.exe` ziehen**
+2. **`BackUpUtilityUpdate.exe` doppelklicken**
+
+Der Updater findet die ZIP selbst, prüft die Version (aus `update_info.json` in der ZIP oder aus dem Dateinamen), entpackt sie, sichert die alten Dateien kurz als `.bak`, ersetzt sie (deine `config.json` bleibt erhalten!), entfernt die `.bak`-Sicherungen nach erfolgreichem Update automatisch und startet das Programm neu, falls es lief. Die ZIP wandert danach in `update_erledigt/` und kann gelöscht werden.
+
+Alternativ weiterhin: Ordner `update` mit entpackten Dateien + `update_info.json` (Formatvorlage im Paket) oder Online-Modus per `-url https://…/`. Mit `-check` prüft der Updater nur.
+
+## 🛠 Nützliche Befehle (BackUpUtilityKonsole.exe)
+
+```
+BackUpUtilityKonsole.exe -backupnow     sofort sichern (ohne Fenster)
+BackUpUtilityKonsole.exe -watch         Überwachung in der Konsole
+BackUpUtilityKonsole.exe -autostart on  Autostart an (off / status)
+BackUpUtility.exe -hidden               Programm unsichtbar starten
+BackUpUtility.exe -version              Version anzeigen
+```
+
+## ⚠️ Wichtige Hinweise
+
+- **Dateisystem:** Die externe Platte muss **NTFS** sein (exFAT/FAT32 werden nicht unterstützt). Prüfen: Rechtsklick auf Laufwerk → Eigenschaften → Dateisystem.
+- **BitLocker:** Verschlüsselte Platte muss beim Backup entsperrt sein. Wiederherstellungsschlüssel: account.microsoft.com/devices/recoverykey
+- **Nur Dateien/Ordner:** Dieses Tool sichert Dateien & Ordner zuverlässig. Für ein komplettes **Windows-System-Image** (Boot-Notfall) weiterhin Veeam Agent FREE oder Rescuezilla nutzen.
+- **Umzug von „VeeamClone“:** Sicherungen der allerersten Version liegen ggf. im Ordner `VeeamClone\` auf der Platte — einfach in `BackUpUtility\` umbenennen, dann findet das Programm sie als Wiederherstellungspunkte wieder.
+
+## ⚙️ Auto-Backup-Häufigkeit & Ausschlüsse (neu ab v1.6.0)
+
+- **Häufigkeit:** Standardmäßig wird bei jedem Anschließen der Zielplatte gesichert. Wer will, stellt unter Punkt 3 einen Mindestabstand ein: `24` = 1× pro Tag, `168` = 1× pro Woche, `0` = bei jedem Anschließen. Bleibt die Platte dauerhaft angesteckt, sichert das Programm nach Ablauf des Intervalls von selbst nach. Das manuelle „Jetzt sichern“ ist davon unabhängig immer möglich.
+- **Ausschlüsse:** scrollbare Liste mit Eingabefeld und Hinzufügen/Entfernen-Buttons — die eingetragenen Ordnernamen werden an *jedem* Ort der Quellen übersprungen — vorausgefüllt mit `Cache`, `Temp`, `BrowserCache`, `CrashDumps`, `WER`, `WinSAT` u. a. So kann z. B. `AppData\Local` als Quelle drinbleiben, ohne dass Caches mitgesichert werden. Eine explizit hinzugefügte Quelle selbst wird nie ausgeschlossen.
+
+## ❓ Warum sehe ich „Zugriff verweigert“-Meldungen?
+
+- **Windows-Verknüpfungen** wie „Eigene Bilder/Musik/Videos“ in „Dokumente“ sind nur System-Internlinks auf die echten Ordner (Bilder/Musik/Videos). Seit v1.5.1 werden sie automatisch übersprungen und erzeugen keine Fehler mehr.
+- **Geschützte Cache-/Systemordner** (z. B. `AppData\Local\Epic Games\...\BrowserCache`, `Temp\WinSAT`) verweigern anderen Programmen gezielt den Zugriff. Das Programm überspringt sie mit einer „Warnung“ und läuft normal weiter — solche wegwirfbaren Cache-Inhalte gehören nicht in eine Sicherung (seit v1.6.0 standardmäßig sogar automatisch ausgeschlossen).
+
+## 🎨 Optik (v1.5.1)
+
+Kompletter Dunkelmodus auch in den Eingabefeldern: abgedunkelte Listen/Felder mit heller Schrift, dunkle Scrollbalken, dunkle Buttons und GroupBox-Titel (Windows 10 1809+/11). Fortschrittsbalken dunkel, Auswahl in Violett passend zum Logo.
+
+## 🧪 Neu bauen / eigene Updates erzeugen
+
+Der Quellcode liegt in `go-src/` (Go 1.22+; GUI-Framework: `lxn/walk`, natives Win32):
+
+```bash
+cd go-src
+CGO_ENABLED=0 GOOS=windows GOARCH=amd64 go build -trimpath -ldflags "-H=windowsgui -s -w" -o BackUpUtility.exe ./cmd/backuputility
+CGO_ENABLED=0 GOOS=windows GOARCH=amd64 go build -trimpath -ldflags "-s -w" -o BackUpUtilityKonsole.exe ./cmd/konsole
+CGO_ENABLED=0 GOOS=windows GOARCH=amd64 go build -trimpath -ldflags "-s -w" -o BackUpUtilityUpdate.exe ./cmd/updater
+```
+
+Version steckt jeweils in `main.go` (`var version = "…"`). Einfach in diesem Chat sagen „gib mir ein Update auf v1.4“ — ich baue die neue EXE inkl. passender `update_info.json`.
+
+---
+
+*Eigenes Privatprojekt zum Lernen & für den Hausgebrauch — unabhängig von der Veeam Software AG.*
