@@ -13,10 +13,11 @@ import (
 	"os"
 	"path/filepath"
 	"regexp"
+	"runtime"
 	"strings"
 )
 
-var setupVersion = "1.7.5"
+var setupVersion = "1.7.6"
 
 var versionRe = regexp.MustCompile(`v(\d+\.\d+\.\d+)`)
 
@@ -150,6 +151,27 @@ func InstalledVersion(destDir string) string {
 // (der mit BackUpUtility.exe) wird gefunden, config.json und
 // backup_log.txt werden niemals ueberschrieben, Pfad-Traversierung
 // wird abgewiesen.
+// LockedExe prueft, ob eine der Programm-EXEs im Zielordner gerade
+// laeuft: Windows sperrt laufende EXEs gegen Schreibzugriff. Rueckgabe
+// ist der Dateiname der ersten gesperrten Datei (sonst "").
+func LockedExe(destDir string) string {
+	if runtime.GOOS != "windows" {
+		return ""
+	}
+	for _, n := range []string{"BackUpUtility.exe", "BackUpUtilityKonsole.exe", "BackUpUtilityUpdate.exe"} {
+		p := filepath.Join(destDir, n)
+		if _, err := os.Stat(p); err != nil {
+			continue
+		}
+		f, err := os.OpenFile(p, os.O_WRONLY, 0)
+		if err != nil {
+			return n
+		}
+		f.Close()
+	}
+	return ""
+}
+
 func InstallZip(zipPath, destDir string, progress func(pct float64, done, total int)) error {
 	r, err := zip.OpenReader(zipPath)
 	if err != nil {

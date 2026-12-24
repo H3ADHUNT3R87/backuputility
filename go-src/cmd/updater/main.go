@@ -1,9 +1,10 @@
 // VeeamClone/BackUpUtility-Update — spielt Updates fuer den Backup-Agenten ein.
 //
 // EINFACHSTER WEG (ab v1.4.0):
-//   Neue Update-ZIP (z. B. BackUpUtility_v1.4.0_Windows.zip) einfach in den
-//   Programmordner legen — oder direkt auf BackUpUtilityUpdate.exe ziehen —
-//   dann diese EXE doppelklicken. Fertig.
+//
+//	Neue Update-ZIP (z. B. BackUpUtility_v1.4.0_Windows.zip) einfach in den
+//	Programmordner legen — oder direkt auf BackUpUtilityUpdate.exe ziehen —
+//	dann diese EXE doppelklicken. Fertig.
 //
 // Weitere Moeglichkeiten:
 //   - Ordner "update" mit entpackten Dateien + update_info.json (alter Weg)
@@ -32,7 +33,7 @@ import (
 	"time"
 )
 
-var updaterVersion = "1.7.5"
+var updaterVersion = "1.7.6"
 
 type UpdateInfo struct {
 	Version string   `json:"version"`

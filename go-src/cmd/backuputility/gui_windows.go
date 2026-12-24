@@ -9,6 +9,7 @@ import (
 	"image/png"
 	"os"
 	"path/filepath"
+	"runtime"
 	"sort"
 	"strconv"
 	"strings"
@@ -21,6 +22,29 @@ import (
 
 	"backuputility/internal/core"
 )
+
+// acquireSingleInstance verhindert Doppelstarts. Klassische Falle nach
+// einem Update: Die alte Instanz haengt noch unsichtbar im Tray, der
+// Nutzer startet die neue Datei daneben und testet aus Versehen das
+// alte Fenster. Laeuft bereits eine Instanz, weist eine Meldung darauf
+// hin und diese zweite Instanz beendet sich sofort.
+func acquireSingleInstance() bool {
+	createMutexW := syscall.NewLazyDLL("kernel32.dll").NewProc("CreateMutexW")
+	messageBoxW := syscall.NewLazyDLL("user32.dll").NewProc("MessageBoxW")
+	name, _ := syscall.UTF16PtrFromString("Local\\BackUpUtility-SingleInstance")
+	handle, _, callErr := createMutexW.Call(0, 0, uintptr(unsafe.Pointer(name)))
+	runtime.KeepAlive(name)
+	if callErr == syscall.ERROR_ALREADY_EXISTS {
+		title, _ := syscall.UTF16PtrFromString("BackUp Utility")
+		text, _ := syscall.UTF16PtrFromString("BackUp Utility läuft bereits — unsichtbar im Hintergrund (Tray-Symbol unten rechts).\n\nBitte zuerst beenden: Rechtsklick auf das Tray-Symbol → Beenden. Danach neu starten.")
+		messageBoxW.Call(0, uintptr(unsafe.Pointer(text)), uintptr(unsafe.Pointer(title)), 0x40)
+		runtime.KeepAlive(text)
+		runtime.KeepAlive(title)
+		return false
+	}
+	runtime.KeepAlive(handle) // Mutex fuer die Lebensdauer des Prozesses halten
+	return true
+}
 
 //go:embed assets/logo.png
 var logoPNG []byte
@@ -299,7 +323,7 @@ func runGUI(hidden bool) {
 	titleF, _ := walk.NewFont("Segoe UI", 16, walk.FontBold)
 	boldF, _ := walk.NewFont("Segoe UI", 10, walk.FontBold)
 
-	mw.SetTitle("BackUp Utility")
+	mw.SetTitle("BackUp Utility v" + version)
 	vl := walk.NewVBoxLayout()
 	vl.SetMargins(walk.Margins{})
 	vl.SetSpacing(0)
@@ -942,7 +966,7 @@ func runGUI(hidden bool) {
 	if ico != nil {
 		if ni, err := walk.NewNotifyIcon(mw); err == nil {
 			ni.SetIcon(ico)
-			ni.SetToolTip("BackUp Utility — Backup-Agent (Platte anstecken = automatisches Backup)")
+			ni.SetToolTip("BackUp Utility v" + version + " — Backup-Agent (Platte anstecken = automatisches Backup)")
 			addMenu := func(text string, fn func()) {
 				a := walk.NewAction()
 				a.SetText(text)

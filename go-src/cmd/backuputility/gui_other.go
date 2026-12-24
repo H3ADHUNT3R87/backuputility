@@ -16,3 +16,6 @@ func runGUI(hidden bool) {
 	core.StartWatcher()
 	select {}
 }
+
+// acquireSingleInstance: auf Nicht-Windows gibt es nur eine Instanz.
+func acquireSingleInstance() bool { return true }

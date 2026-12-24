@@ -225,6 +225,11 @@ func main() {
 		startBtn.SetEnabled(false)
 
 		go func() {
+			if name := LockedExe(dest); name != "" {
+				setStatus("❌ "+name+" läuft gerade — bitte zuerst beenden (Tray-Symbol unten rechts, Rechtsklick → Beenden), dann erneut klicken.", colRed)
+				mw.Synchronize(func() { installBtn.SetEnabled(true) })
+				return
+			}
 			setStatus("Suche neueste Version auf GitHub …", colMuted)
 			setPct(0)
 			zipURL, ver, err := FetchLatestRelease(repo)
