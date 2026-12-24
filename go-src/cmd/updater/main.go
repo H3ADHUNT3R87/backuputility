@@ -33,7 +33,7 @@ import (
 	"time"
 )
 
-var updaterVersion = "1.7.10"
+var updaterVersion = "1.7.11"
 
 type UpdateInfo struct {
 	Version string   `json:"version"`

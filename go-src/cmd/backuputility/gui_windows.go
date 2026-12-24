@@ -76,19 +76,10 @@ var setWindowThemeProc = syscall.NewLazyDLL("uxtheme.dll").NewProc("SetWindowThe
 
 // Scrollbar-Helfer (fehlen im win-Paket): dunkle Standard-Scrollleiste
 // kommt via DarkMode-Theme, der Rest ist klassisches Win32-Scrolling.
-var (
-	procSetScrollInfo   = syscall.NewLazyDLL("user32.dll").NewProc("SetScrollInfo")
-	procEnableScrollBar = syscall.NewLazyDLL("user32.dll").NewProc("EnableScrollBar")
-	procScrollWindowEx  = syscall.NewLazyDLL("user32.dll").NewProc("ScrollWindowEx")
-)
+var ()
 
 const (
-	sbVert           = 1
-	esbEnableBoth    = 0
-	esbDisableBoth   = 3
-	sizeMinimized    = 1
-	swScrollChildren = 0x0003
-	swInvalidate     = 0x0002
+	sizeMinimized = 1
 )
 
 // Inneres Scrollen: Der gesamte Inhalt liegt in einem Container
@@ -96,181 +87,71 @@ const (
 // Kindfenster kann Titelzeile, Rahmen oder Maximieren des Hauptfensters
 // niemals beeinflussen — genau das hatte das Geblinke verursacht, als
 // die Leiste und ein WndProc-Eingriff am Hauptfenster hing.
-type childScroll struct {
-	wndProc    uintptr
-	pos        int
-	lastFirstY int // oberste Kind-Position beim letzten Messen (Selbstheilung)
-	contentH   int
-	visibleH   int
-	updating   bool
-}
 
-var scroll childScroll
+// syncScrollViewContent bringt das innere Composite des ScrollView auf
+// die benoetigte Inhaltsgroesse (unterster Kind-Boden + unterer Rand).
+// walk's ScrollView rechnet daraus selbst Leistenbereich, Verschiebung,
+// Rad-Schritte und Daumen-Position ab — keine eigene Buchfuehrung
+// mehr, die klemmen kann. Die Kinder liegen in Composite-Koordinaten
+// und sind von der Scroll-Position UNABHAENGIG (walk verschiebt nur
+// das Composite als Ganzes), die Messung ist damit stabil.
+var syncingScroll bool
 
-// updateCompositeScroll setzt Scroll-Bereich/-Position des Innen-
-// Containers. Die Leiste bleibt immer sichtbar und wird nur aktiv/taub
-// geschaltet (EnableScrollBar veraendert kein Layout — Flackern damit
-// ausgeschlossen).
-func updateCompositeScroll(body *walk.Composite) {
-	if scroll.updating {
+func syncScrollViewContent(sv *walk.ScrollView) {
+	if syncingScroll {
 		return
 	}
-	scroll.updating = true
-	defer func() { scroll.updating = false }()
+	syncingScroll = true
+	defer func() { syncingScroll = false }()
 
-	h := uintptr(body.Handle())
-
-	// Sichtbarer Ausschnitt = Client-Hoehe des Scroll-Containers selbst
-	// (der Container ist das Fenster; sein Inhalt ueberragt ihn).
-	scroll.visibleH = body.ClientBoundsPixels().Height
-	if scroll.visibleH < 1 {
-		scroll.visibleH = 1
+	w := sv.ClientBoundsPixels().Width
+	if w < 1 {
+		return
 	}
-
-	// Ist-Zustand der Kinder einlesen (nach walk-Layout und/oder
-	// ScrollWindowEx): oberstes Kind, groesster Kind-Boden.
-	firstY, maxBottom := 0, 0
-	wl := body.Children()
+	cb := sv.AsContainerBase()
+	h := 0
+	wl := cb.Children()
 	for i := 0; i < wl.Len(); i++ {
-		w, ok := wl.At(i).(walk.Window)
-		if !ok {
-			continue
-		}
-		b := w.BoundsPixels()
-		if i == 0 {
-			firstY = b.Y
-		}
-		if bottom := b.Y + b.Height; bottom > maxBottom {
-			maxBottom = bottom
+		if wgt, ok := wl.At(i).(walk.Window); ok {
+			b := wgt.BoundsPixels()
+			if bottom := b.Y + b.Height; bottom > h {
+				h = bottom
+			}
 		}
 	}
-
-	// Selbstheilende Positions-Verfolgung: die physische Verschiebung
-	// des obersten Kindes gegenueber dem letzten Stand IST die aktuelle
-	// Scroll-Position. Dadurch kann die interne Position nie aus dem
-	// Takt kommen — auch nicht, wenn walk die Kinder zwischendurch neu
-	// anordnet (Ursache des v1.7.9-Ausfalls: angenommene statt
-	// tatsaechlicher Position, die Leiste klemmte bzw. verschwand).
-	if scroll.lastFirstY == 0 {
-		scroll.lastFirstY = firstY
+	if h < 1 {
+		h = 1
 	}
-	scroll.pos += scroll.lastFirstY - firstY
-	scroll.lastFirstY = firstY
-	if scroll.pos < 0 {
-		scroll.pos = 0
-	}
-
-	// Inhaltshoehe = unterster Kind-Boden, zurueckgerechnet auf die
-	// Layout-Lage (+ unterer Rand). Unabhaengig von der Verschiebung.
-	contentH := maxBottom + scroll.pos + 12
-	scroll.contentH = contentH
-
-	maxPos := contentH - scroll.visibleH
-	if maxPos < 0 {
-		maxPos = 0
-	}
-	clamped := scroll.pos
-	if clamped > maxPos {
-		clamped = maxPos
-	}
-	if clamped != scroll.pos {
-		// Position einklemmen und die Kinder physisch mitnehmen,
-		// damit Bild und Leiste synchron bleiben.
-		procScrollWindowEx.Call(h, 0, uintptr(-(clamped - scroll.pos)), 0, 0, 0, 0, 0,
-			uintptr(swScrollChildren|swInvalidate))
-		scroll.pos = clamped
-	}
-	si := win.SCROLLINFO{
-		CbSize: uint32(unsafe.Sizeof(win.SCROLLINFO{})),
-		FMask:  win.SIF_RANGE | win.SIF_PAGE | win.SIF_POS,
-		NMin:   0,
-		NMax:   int32(scroll.contentH),
-		NPage:  uint32(scroll.visibleH),
-		NPos:   int32(scroll.pos),
-	}
-	procSetScrollInfo.Call(h, sbVert, uintptr(unsafe.Pointer(&si)), 1)
-	if maxPos > 0 {
-		procEnableScrollBar.Call(h, sbVert, esbEnableBoth)
-	} else {
-		procEnableScrollBar.Call(h, sbVert, esbDisableBoth)
-	}
+	cb.SetBoundsPixels(walk.Rectangle{Width: w, Height: h + 12})
 }
 
-func scrollCompositeBy(body *walk.Composite, delta int) {
-	maxPos := scroll.contentH - scroll.visibleH
-	if maxPos < 0 {
-		maxPos = 0
-	}
-	target := scroll.pos + delta
-	if target < 0 {
-		target = 0
-	}
-	if target > maxPos {
-		target = maxPos
-	}
-	if target != scroll.pos {
-		// dy<0 bewegt den Inhalt nach oben = weiter nach unten scrollen
-		procScrollWindowEx.Call(uintptr(body.Handle()), 0,
-			uintptr(-(target - scroll.pos)), 0, 0, 0, 0, 0, uintptr(swScrollChildren|swInvalidate))
-	}
-	updateCompositeScroll(body) // liest die neue Verschiebung selbst ein
-}
-
-// subclassScrollBody haengt einen Win32-Handler vor walks Container-
-// Prozedur: WM_VSCROLL/WM_MOUSEWHEEL scrollen den Inhalt, WM_SIZE
-// korrigiert nach walks Layout die Leiste (Position zuruecksetzen,
-// da walk die Kinder neu anordnet).
-func subclassScrollBody(body *walk.Composite) {
-	h := body.Handle()
-	scroll.wndProc = win.SetWindowLongPtr(h, win.GWLP_WNDPROC,
+// subclassScrollViewWheel: walk reagiert auf das Mausrad nur, wenn die
+// Nachricht das ScrollView-Fenster selbst erreicht. Hat ein Eingabefeld
+// den Fokus, landet das Rad bei diesem — leite die Nachricht deshalb
+// vom inneren Composite an das ScrollView weiter.
+func subclassScrollViewWheel(sv *walk.ScrollView) {
+	outer := sv.Handle()
+	inner := sv.AsContainerBase().Handle()
+	var oldProc uintptr
+	oldProc = win.SetWindowLongPtr(inner, win.GWLP_WNDPROC,
 		syscall.NewCallback(func(hwnd win.HWND, msg uint32, wp, lp uintptr) uintptr {
-			switch msg {
-			case win.WM_VSCROLL:
-				switch wp & 0xFFFF {
-				case win.SB_LINEUP:
-					scrollCompositeBy(body, -40)
-				case win.SB_LINEDOWN:
-					scrollCompositeBy(body, 40)
-				case win.SB_PAGEUP:
-					scrollCompositeBy(body, -scroll.visibleH+40)
-				case win.SB_PAGEDOWN:
-					scrollCompositeBy(body, scroll.visibleH-40)
-				case win.SB_TOP:
-					scrollCompositeBy(body, -scroll.pos)
-				case win.SB_BOTTOM:
-					scrollCompositeBy(body, scroll.contentH)
-				case win.SB_THUMBTRACK:
-					newPos := int(wp>>16) & 0xFFFF
-					scrollCompositeBy(body, newPos-scroll.pos)
-				}
+			if msg == win.WM_MOUSEWHEEL {
+				win.SendMessage(outer, msg, wp, lp)
 				return 0
-
-			case win.WM_MOUSEWHEEL:
-				delta := int(int16(wp >> 16)) // +120 = hoch
-				scrollCompositeBy(body, -delta*40/120)
-				return 0
-
-			case win.WM_SIZE:
-				if wp == sizeMinimized {
-					return win.CallWindowProc(scroll.wndProc, hwnd, msg, wp, lp)
-				}
-				r := win.CallWindowProc(scroll.wndProc, hwnd, msg, wp, lp)
-				// Kein hartes pos=0 mehr: updateCompositeScroll erkennt
-				// selbst, ob walk die Kinder neu angeordnet hat, und
-				// gleicht die Position automatisch an (Selbstheilung).
-				updateCompositeScroll(body)
+			}
+			if msg == win.WM_SIZE {
+				// walk ordnet hier die Kinder in der neuen Composite-
+				// Groesse an — danach noch einmal messen, damit die
+				// Leiste sofort (nicht erst im Perioden-Tick) stimmt.
+				r := win.CallWindowProc(oldProc, hwnd, msg, wp, lp)
+				syncScrollViewContent(sv)
 				return r
 			}
-			return win.CallWindowProc(scroll.wndProc, hwnd, msg, wp, lp)
+			return win.CallWindowProc(oldProc, hwnd, msg, wp, lp)
 		}))
+	_ = oldProc
 }
 
-// darkTheme schaltet Windows-Steuerelemente in den Dunkelmodus
-// (Scrollbalken, ComboBox, Buttons, ProgressBar — Windows 10 1809+).
-// darkThemeScrollbarHWND setzt das korrigierte Darkmode-Theme fuer
-// Fenster-Scrollleisten. DarkMode_Explorer rendert an Fenstern
-// angebrachte Standard-Scrollleisten bekanntermaßen OHNE Pfeiltasten;
-// DarkMode_CorrectedScrollbar behebt genau das.
 func darkThemeScrollbarHWND(h win.HWND) {
 	name, _ := syscall.UTF16PtrFromString("DarkMode_CorrectedScrollbar")
 	setWindowThemeProc.Call(uintptr(h), 0, uintptr(unsafe.Pointer(name)))
@@ -390,8 +271,13 @@ func runGUI(hidden bool) {
 	// Alles Wichtige liegt in diesem scrollbaren Innen-Container; das
 	// Hauptfenster selbst bleibt voellig unangetastet — Titelzeile,
 	// Rahmen und Maximieren verhalten sich 100 % nativ.
-	scrollBody, _ := walk.NewCompositeWithStyle(mw, win.WS_VSCROLL)
+	// Natives walk-ScrollView: die Bibliothek rechnet Leistenbereich,
+	// Verschiebung, Rad und Daumen selbst — kein handgebauter Win32-
+	// Code mehr, der klemmen kann.
+	scrollBody, _ := walk.NewScrollView(mw)
+	scrollBody.SetScrollbars(false, true) // nur vertikale Leiste
 	scrollBody.SetBackground(bg)
+	scrollBody.AsContainerBase().SetBackground(bg)
 	// Darkmode-Grund-Theme, plus korrigiertes Scrollbar-Theme:
 	// DarkMode_Explorer haengt an Fenstern angebrachten Standard-
 	// Scrollleisten die Pfeiltasten weg (bekannter Windows-Bug) —
@@ -402,6 +288,7 @@ func runGUI(hidden bool) {
 	svl.SetMargins(walk.Margins{HNear: 14, VNear: 10, HFar: 14, VFar: 12})
 	svl.SetSpacing(8)
 	scrollBody.SetLayout(svl)
+	scrollBody.SizeChanged().Attach(func() { syncScrollViewContent(scrollBody) })
 	// Fenstergröße: geplante Größe, aber nie größer als der Arbeitsbereich
 	// des Bildschirms (sonst hängt der untere Bereich unter der Taskleiste).
 	winW, winH := 900, 1010
@@ -792,7 +679,7 @@ func runGUI(hidden bool) {
 				r.Date, r.Copied, r.Skipped, r.Errors, r.Result))
 		}
 
-		updateCompositeScroll(scrollBody)
+		syncScrollViewContent(scrollBody)
 	}
 
 	// ---- Ereignisse ----
@@ -1087,8 +974,8 @@ func runGUI(hidden bool) {
 
 	// Scrollbares Hauptfenster (kleine Bildschirme): Scrollleiste aktivieren
 	// und Fensterprozedur ergänzen — nach dem ersten Layout starten.
-	subclassScrollBody(scrollBody)
-	updateCompositeScroll(scrollBody)
+	subclassScrollViewWheel(scrollBody)
+	syncScrollViewContent(scrollBody)
 
 	mw.Run()
 
