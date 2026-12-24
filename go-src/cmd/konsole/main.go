@@ -1,0 +1,82 @@
+package main
+
+import (
+	"flag"
+	"fmt"
+	"os"
+
+	"backuputility/internal/core"
+)
+
+var version = "1.7.3"
+
+func main() {
+	showVersion := flag.Bool("version", false, "Version anzeigen")
+	backupNow := flag.Bool("backupnow", false, "Sofort ein Backup starten und beenden")
+	autostartFlag := flag.String("autostart", "", "on|off|status - Autostart mit Windows")
+	watch := flag.Bool("watch", false, "Ueberwachung starten (Strg+C beendet)")
+	flag.Parse()
+
+	if *showVersion {
+		fmt.Printf("BackUp Utility Konsole v%s\n", version)
+		return
+	}
+
+	if *autostartFlag != "" {
+		switch *autostartFlag {
+		case "on":
+			if err := core.AutostartSet(); err != nil {
+				fmt.Println("Fehler:", err)
+				os.Exit(1)
+			}
+			fmt.Println("OK - Autostart aktiviert (unsichtbar im Hintergrund).")
+		case "off":
+			if err := core.AutostartRemove(); err != nil {
+				fmt.Println("(Hinweis:", err, ")")
+			}
+			fmt.Println("OK - Autostart deaktiviert.")
+		case "status":
+			on, _ := core.AutostartStatus()
+			fmt.Println("Autostart:", map[bool]string{true: "AN", false: "AUS"}[on])
+		default:
+			fmt.Println("Unbekannter Wert. Erlaubt: on, off, status")
+			os.Exit(1)
+		}
+		return
+	}
+
+	if *backupNow {
+		cfg := core.LoadConfig()
+		target := core.FindTargetDrive(cfg)
+		if target == "" {
+			fmt.Println("Zielplatte nicht gefunden - ist sie angeschlossen?")
+			os.Exit(1)
+		}
+		fmt.Printf("Backup nach %s wird gestartet ...\n", target)
+		res, err := core.RunBackup(cfg, target, "manuell")
+		if err != nil {
+			fmt.Println("Fehler:", err)
+			os.Exit(1)
+		}
+		fmt.Printf("-> %s: %d kopiert, %d unveraendert, %d Fehler (%.1f s)\n",
+			res.Result, res.Copied, res.Skipped, res.Errors, res.DurationSec)
+		if res.Errors > 0 {
+			os.Exit(2)
+		}
+		return
+	}
+
+	if *watch {
+		core.LoadConfig()
+		fmt.Println("Ueberwachung aktiv - Platte anstecken startet das Backup automatisch (Strg+C beendet).")
+		core.StartWatcher()
+		select {}
+	}
+
+	fmt.Println("BackUp Utility Konsole v" + version)
+	fmt.Println("Befehle:")
+	fmt.Println("  -backupnow          sofort sichern")
+	fmt.Println("  -watch              Ueberwachung starten")
+	fmt.Println("  -autostart on|off|status")
+	fmt.Println("  -version")
+}
