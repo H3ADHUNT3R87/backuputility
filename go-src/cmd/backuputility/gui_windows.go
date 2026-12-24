@@ -67,46 +67,38 @@ const (
 	swInvalidate     = 0x0002
 )
 
-// Hauptfenster-Scrolling: Wenn der Inhalt hoeher als das Fenster ist
-// (z. B. kleine Bildschirme), scrollt der gesamte Fensterinhalt mit
-// einer Scrollleiste statt unten abgeschnitten zu werden.
-type mwScroll struct {
+// Inneres Scrollen: Der gesamte Inhalt liegt in einem Container
+// (Composite) mit eigener, DAUERHAFT sichtbarer Scrollleiste. Ein
+// Kindfenster kann Titelzeile, Rahmen oder Maximieren des Hauptfensters
+// niemals beeinflussen — genau das hatte das Geblinke verursacht, als
+// die Leiste und ein WndProc-Eingriff am Hauptfenster hing.
+type childScroll struct {
 	wndProc  uintptr
 	pos      int
 	contentH int
-	clientH  int
+	visibleH int
 	updating bool
 }
 
-var scroll mwScroll
+var scroll childScroll
 
-func mwContentHeight(mw *walk.MainWindow) int {
-	maxBottom := 0
-	for i := 0; i < mw.Children().Len(); i++ {
-		if w := mw.Children().At(i); w != nil && w.Visible() {
-			if b := w.BoundsPixels(); b.Y+b.Height > maxBottom {
-				maxBottom = b.Y + b.Height
-			}
-		}
-	}
-	return maxBottom
-}
-
-// updateMainWindowScroll setzt Scroll-Bereich/-Position. Die Scrollleiste
-// bleibt DAUERHAFT sichtbar — nur aktiv/taub wird umgeschaltet. Ein
-// Ein-/Ausblenden wuerde die Clientflaeche veraendern, erneut WM_SIZE
-// ausloesen und ein Flacker-Ping-Pong erzeugen (deshalb kein
-// ShowScrollBar mehr!). EnableScrollBar veraendert das Layout nicht.
-func updateMainWindowScroll(mw *walk.MainWindow) {
+// updateCompositeScroll setzt Scroll-Bereich/-Position des Innen-
+// Containers. Die Leiste bleibt immer sichtbar und wird nur aktiv/taub
+// geschaltet (EnableScrollBar veraendert kein Layout — Flackern damit
+// ausgeschlossen).
+func updateCompositeScroll(body *walk.Composite, mw *walk.MainWindow, mwClientH int) {
 	if scroll.updating {
 		return
 	}
 	scroll.updating = true
 	defer func() { scroll.updating = false }()
 
-	scroll.clientH = mw.ClientBoundsPixels().Height
-	scroll.contentH = mwContentHeight(mw)
-	maxPos := scroll.contentH - scroll.clientH
+	scroll.contentH = body.ClientBoundsPixels().Height
+	scroll.visibleH = mwClientH - body.BoundsPixels().Y
+	if scroll.visibleH < 1 {
+		scroll.visibleH = 1
+	}
+	maxPos := scroll.contentH - scroll.visibleH
 	if maxPos < 0 {
 		maxPos = 0
 	}
@@ -121,19 +113,19 @@ func updateMainWindowScroll(mw *walk.MainWindow) {
 		FMask:  win.SIF_RANGE | win.SIF_PAGE | win.SIF_POS,
 		NMin:   0,
 		NMax:   int32(scroll.contentH),
-		NPage:  uint32(scroll.clientH),
+		NPage:  uint32(scroll.visibleH),
 		NPos:   int32(scroll.pos),
 	}
-	procSetScrollInfo.Call(uintptr(mw.Handle()), sbVert, uintptr(unsafe.Pointer(&si)), 1)
+	procSetScrollInfo.Call(uintptr(body.Handle()), sbVert, uintptr(unsafe.Pointer(&si)), 1)
 	if maxPos > 0 {
-		procEnableScrollBar.Call(uintptr(mw.Handle()), sbVert, esbEnableBoth)
+		procEnableScrollBar.Call(uintptr(body.Handle()), sbVert, esbEnableBoth)
 	} else {
-		procEnableScrollBar.Call(uintptr(mw.Handle()), sbVert, esbDisableBoth)
+		procEnableScrollBar.Call(uintptr(body.Handle()), sbVert, esbDisableBoth)
 	}
 }
 
-func scrollMainWindowBy(mw *walk.MainWindow, delta int) {
-	maxPos := scroll.contentH - scroll.clientH
+func scrollCompositeBy(body *walk.Composite, delta int) {
+	maxPos := scroll.contentH - scroll.visibleH
 	if maxPos < 0 {
 		maxPos = 0
 	}
@@ -147,61 +139,53 @@ func scrollMainWindowBy(mw *walk.MainWindow, delta int) {
 	}
 	if scroll.pos != old {
 		// dy<0 bewegt den Inhalt nach oben = weiter nach unten scrollen
-		procScrollWindowEx.Call(uintptr(mw.Handle()), 0,
+		procScrollWindowEx.Call(uintptr(body.Handle()), 0,
 			uintptr(-(scroll.pos - old)), 0, 0, 0, 0, uintptr(swScrollChildren|swInvalidate))
-		updateMainWindowScroll(mw)
+		updateCompositeScroll(body, nil, 0)
 	}
 }
 
-// subclassMainWindow haengt einen Win32-Handler vor walks Fensterprozedur:
-//   - WM_GETMINMAXINFO: walk erzwingt als Mindestfenstergroesse das komplette
-//     Layout-Minimum (~1000 px Hoehe) — auf kleinen Bildschirmen passte das
-//     Fenster deshalb nie richtig und Maximieren zappelte. Wir erlauben
-//     deutlich kleinere Fenster; dafuer scrollt der Inhalt (siehe oben).
-//   - WM_VSCROLL/WM_MOUSEWHEEL: Fensterinhalt scrollen.
-//   - WM_SIZE/WM_WINDOWPOSCHANGED: nach walks Layout Scroll-Status korrigieren.
-func subclassMainWindow(mw *walk.MainWindow) {
-	h := mw.Handle()
+// subclassScrollBody haengt einen Win32-Handler vor walks Container-
+// Prozedur: WM_VSCROLL/WM_MOUSEWHEEL scrollen den Inhalt, WM_SIZE
+// korrigiert nach walks Layout die Leiste (Position zuruecksetzen,
+// da walk die Kinder neu anordnet).
+func subclassScrollBody(body *walk.Composite) {
+	h := body.Handle()
 	scroll.wndProc = win.SetWindowLongPtr(h, win.GWLP_WNDPROC,
 		syscall.NewCallback(func(hwnd win.HWND, msg uint32, wp, lp uintptr) uintptr {
 			switch msg {
-			case win.WM_GETMINMAXINFO:
-				mmi := (*win.MINMAXINFO)(unsafe.Pointer(lp))
-				mmi.PtMinTrackSize = win.POINT{X: 480, Y: 520}
-				return 0
-
 			case win.WM_VSCROLL:
 				switch wp & 0xFFFF {
 				case win.SB_LINEUP:
-					scrollMainWindowBy(mw, -40)
+					scrollCompositeBy(body, -40)
 				case win.SB_LINEDOWN:
-					scrollMainWindowBy(mw, 40)
+					scrollCompositeBy(body, 40)
 				case win.SB_PAGEUP:
-					scrollMainWindowBy(mw, -scroll.clientH+40)
+					scrollCompositeBy(body, -scroll.visibleH+40)
 				case win.SB_PAGEDOWN:
-					scrollMainWindowBy(mw, scroll.clientH-40)
+					scrollCompositeBy(body, scroll.visibleH-40)
 				case win.SB_TOP:
-					scrollMainWindowBy(mw, -scroll.pos)
+					scrollCompositeBy(body, -scroll.pos)
 				case win.SB_BOTTOM:
-					scrollMainWindowBy(mw, scroll.contentH)
+					scrollCompositeBy(body, scroll.contentH)
 				case win.SB_THUMBTRACK:
 					newPos := int(wp>>16) & 0xFFFF
-					scrollMainWindowBy(mw, newPos-scroll.pos)
+					scrollCompositeBy(body, newPos-scroll.pos)
 				}
 				return 0
 
 			case win.WM_MOUSEWHEEL:
 				delta := int(int16(wp >> 16)) // +120 = hoch
-				scrollMainWindowBy(mw, -delta*40/120)
+				scrollCompositeBy(body, -delta*40/120)
 				return 0
 
-			case win.WM_SIZE, win.WM_WINDOWPOSCHANGED:
-				r := win.CallWindowProc(scroll.wndProc, hwnd, msg, wp, lp)
-				// Leseposition behalten (nur klemmen), NICHT auf 0 setzen —
-				// sonst springt der Inhalt beim Maximieren nach oben.
-				if msg != win.WM_SIZE || wp != sizeMinimized {
-					updateMainWindowScroll(mw)
+			case win.WM_SIZE:
+				if wp == sizeMinimized {
+					return win.CallWindowProc(scroll.wndProc, hwnd, msg, wp, lp)
 				}
+				r := win.CallWindowProc(scroll.wndProc, hwnd, msg, wp, lp)
+				scroll.pos = 0 // walk hat die Kinder neu angeordnet
+				updateCompositeScroll(body, nil, 0)
 				return r
 			}
 			return win.CallWindowProc(scroll.wndProc, hwnd, msg, wp, lp)
@@ -317,9 +301,20 @@ func runGUI(hidden bool) {
 
 	mw.SetTitle("BackUp Utility")
 	vl := walk.NewVBoxLayout()
-	vl.SetMargins(walk.Margins{HNear: 14, VNear: 10, HFar: 14, VFar: 12})
-	vl.SetSpacing(8)
+	vl.SetMargins(walk.Margins{})
+	vl.SetSpacing(0)
 	mw.SetLayout(vl)
+
+	// Alles Wichtige liegt in diesem scrollbaren Innen-Container; das
+	// Hauptfenster selbst bleibt voellig unangetastet — Titelzeile,
+	// Rahmen und Maximieren verhalten sich 100 % nativ.
+	scrollBody, _ := walk.NewCompositeWithStyle(mw, win.WS_VSCROLL)
+	scrollBody.SetBackground(bg)
+	darkTheme(scrollBody)
+	svl := walk.NewVBoxLayout()
+	svl.SetMargins(walk.Margins{HNear: 14, VNear: 10, HFar: 14, VFar: 12})
+	svl.SetSpacing(8)
+	scrollBody.SetLayout(svl)
 	// Fenstergröße: geplante Größe, aber nie größer als der Arbeitsbereich
 	// des Bildschirms (sonst hängt der untere Bereich unter der Taskleiste).
 	winW, winH := 900, 1010
@@ -351,7 +346,7 @@ func runGUI(hidden bool) {
 	// Composite = ContainerBase → leitet WM_DRAWITEM der Listen
 	// korrekt an die Kinder weiter (GroupBox tat das nicht).
 	newCard := func(title string) *walk.Composite {
-		card, _ := walk.NewComposite(mw)
+		card, _ := walk.NewComposite(scrollBody)
 		card.SetBackground(cardBrush)
 		v := walk.NewVBoxLayout()
 		v.SetMargins(walk.Margins{HNear: 14, VNear: 8, HFar: 14, VFar: 10})
@@ -387,7 +382,7 @@ func runGUI(hidden bool) {
 	}
 
 	// ---- Kopf ----
-	head := newRow(mw)
+	head := newRow(scrollBody)
 	logoLbl, _ := walk.NewLabel(head)
 	logoLbl.SetText("BackUp Utility")
 	logoLbl.SetFont(titleF)
@@ -490,7 +485,7 @@ func runGUI(hidden bool) {
 	}
 
 	// ---- Aktionen ----
-	rAct := newRow(mw)
+	rAct := newRow(scrollBody)
 	nowBtn := push(rAct, "▶  Jetzt sichern")
 	nowBtn.SetFont(boldF)
 	cancelBtn := push(rAct, "⏹  Abbrechen")
@@ -519,12 +514,12 @@ func runGUI(hidden bool) {
 		}
 		return nil
 	}
-	pb, _ := walk.NewCustomWidgetPixels(mw, 0, paintProgress)
+	pb, _ := walk.NewCustomWidgetPixels(scrollBody, 0, paintProgress)
 	pb.SetPaintMode(walk.PaintBuffered)
 	pb.SetMinMaxSize(walk.Size{Width: 0, Height: 14}, walk.Size{Width: 0, Height: 14})
 	pb.SetInvalidatesOnResize(true)
-	curLbl := newLabel(mw, "", colMuted)
-	lastLbl := newLabel(mw, "Noch keine Sicherung durchgeführt.", colMuted)
+	curLbl := newLabel(scrollBody, "", colMuted)
+	lastLbl := newLabel(scrollBody, "Noch keine Sicherung durchgeführt.", colMuted)
 
 	// ---- Verlauf ----
 	g4 := newCard("Verlauf")
@@ -710,7 +705,7 @@ func runGUI(hidden bool) {
 				r.Date, r.Copied, r.Skipped, r.Errors, r.Result))
 		}
 
-		updateMainWindowScroll(mw)
+		updateCompositeScroll(scrollBody, mw, mw.ClientBoundsPixels().Height)
 	}
 
 	// ---- Ereignisse ----
@@ -1005,13 +1000,8 @@ func runGUI(hidden bool) {
 
 	// Scrollbares Hauptfenster (kleine Bildschirme): Scrollleiste aktivieren
 	// und Fensterprozedur ergänzen — nach dem ersten Layout starten.
-	win.UpdateWindow(mw.Handle())
-	style := int32(win.GetWindowLongPtr(mw.Handle(), win.GWL_STYLE))
-	win.SetWindowLongPtr(mw.Handle(), win.GWL_STYLE, uintptr(style)|win.WS_VSCROLL)
-	win.SetWindowPos(mw.Handle(), 0, 0, 0, 0, 0,
-		win.SWP_NOMOVE|win.SWP_NOSIZE|win.SWP_NOZORDER|win.SWP_FRAMECHANGED)
-	subclassMainWindow(mw)
-	updateMainWindowScroll(mw)
+	subclassScrollBody(scrollBody)
+	updateCompositeScroll(scrollBody, mw, mw.ClientBoundsPixels().Height)
 
 	mw.Run()
 

@@ -1,4 +1,4 @@
-# 🛡️ BackUp Utility — Backup-Programm für Windows (v1.7.4)
+# 🛡️ BackUp Utility — Backup-Programm für Windows (v1.7.5)
 
 Ein eigenes Backup-Programm nach dem Vorbild von Veeam: **Sobald die vorher ausgewählte externe Festplatte angesteckt wird, startet automatisch ein Backup der vorher festgelegten Ordner/Dateien.**
 
@@ -19,7 +19,7 @@ Spätere Updates laufen wie gehabt über die `BackUpUtilityUpdate.exe` (ZIP in d
 
 | Datei/Ordner | Zweck |
 |---|---|
-| **`BackUpUtilitySetup.exe`** (Installer) · **`BackUpUtility_v1.7.4_Windows.zip`** (Paket, nur über Releases) | ⭐ **Das fertige Paket für Windows** — entpacken, EXE starten, fertig |
+| **`BackUpUtilitySetup.exe`** (Installer) · **`BackUpUtility_v1.7.5_Windows.zip`** (Paket, nur über Releases) | ⭐ **Das fertige Paket für Windows** — entpacken, EXE starten, fertig |
 | `BackUpUtility/BackUpUtility.exe` | Das Programm (Fenster + Hintergrund-Agent in einer EXE) |
 | `BackUpUtility/BackUpUtilityKonsole.exe` | Konsole-Befehle für Profis (`-backupnow`, `-watch`, `-autostart`) |
 | `BackUpUtility/BackUpUtilityUpdate.exe` | Der Updater — spielt neue Versionen per Doppelklick ein |
@@ -125,6 +125,8 @@ CGO_ENABLED=0 GOOS=windows GOARCH=amd64 go build -trimpath -ldflags "-s -w" -o B
 CGO_ENABLED=0 GOOS=windows GOARCH=amd64 go build -trimpath -ldflags "-s -w" -o BackUpUtilityUpdate.exe ./cmd/updater
 CGO_ENABLED=0 GOOS=windows GOARCH=amd64 go build -trimpath -ldflags "-H=windowsgui -s -w" -o BackUpUtilitySetup.exe ./cmd/setup
 ```
+
+**Wichtig:** Vor dem Build `go mod vendor` ausführen und den Walk-Patch aus `go-src/PATCHES.md` anwenden (Mindestfenstergröße) — sonst lässt sich das Fenster auf kleinen Bildschirmen nicht verkleinern.
 
 Version steckt jeweils in `main.go` (`var version = "…"`) bzw. im Installer in `cmd/setup/logic.go` (`var setupVersion`). Einfach in diesem Chat sagen „gib mir ein Update auf v1.4" — ich baue die neue EXE inkl. passender `update_info.json`.
 

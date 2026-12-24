@@ -16,7 +16,7 @@ import (
 	"strings"
 )
 
-var setupVersion = "1.7.4"
+var setupVersion = "1.7.5"
 
 var versionRe = regexp.MustCompile(`v(\d+\.\d+\.\d+)`)
 
