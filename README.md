@@ -1,4 +1,4 @@
-# 🛡️ BackUp Utility — Backup-Programm für Windows (v1.7.11)
+# 🛡️ BackUp Utility — Backup-Programm für Windows (v1.7.12)
 
 Ein eigenes Backup-Programm nach dem Vorbild von Veeam: **Sobald die vorher ausgewählte externe Festplatte angesteckt wird, startet automatisch ein Backup der vorher festgelegten Ordner/Dateien.**
 
@@ -19,7 +19,7 @@ Spätere Updates laufen wie gehabt über die `BackUpUtilityUpdate.exe` (ZIP in d
 
 | Datei/Ordner | Zweck |
 |---|---|
-| **`BackUpUtilitySetup.exe`** (Installer) · **`BackUpUtility_v1.7.11_Windows.zip`** (Paket, nur über Releases) | ⭐ **Das fertige Paket für Windows** — entpacken, EXE starten, fertig |
+| **`BackUpUtilitySetup.exe`** (Installer) · **`BackUpUtility_v1.7.12_Windows.zip`** (Paket, nur über Releases) | ⭐ **Das fertige Paket für Windows** — entpacken, EXE starten, fertig |
 | `BackUpUtility/BackUpUtility.exe` | Das Programm (Fenster + Hintergrund-Agent in einer EXE) |
 | `BackUpUtility/BackUpUtilityKonsole.exe` | Konsole-Befehle für Profis (`-backupnow`, `-watch`, `-autostart`) |
 | `BackUpUtility/BackUpUtilityUpdate.exe` | Der Updater — spielt neue Versionen per Doppelklick ein |

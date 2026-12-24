@@ -122,7 +122,16 @@ func syncScrollViewContent(sv *walk.ScrollView) {
 	if h < 1 {
 		h = 1
 	}
-	cb.SetBoundsPixels(walk.Rectangle{Width: w, Height: h + 12})
+	// Nur anfassen, wenn sich die Groesse wirklich geaendert hat — und
+	// dabei den aktuellen Y-Versatz BEWAHREN: Er IST die Scroll-Position
+	// (walk verschiebt den Inhaltsblock nach oben). Ein SetBounds mit
+	// Y=0 haette bei jedem periodischen UI-Refresh den Scroll auf den
+	// Anfang zurueckgesetzt ("Springt nach einer Sekunde nach oben").
+	cur := cb.BoundsPixels()
+	wantH := h + 12
+	if cur.Width != w || cur.Height != wantH {
+		cb.SetBoundsPixels(walk.Rectangle{X: cur.X, Y: cur.Y, Width: w, Height: wantH})
+	}
 }
 
 // subclassScrollViewWheel: walk reagiert auf das Mausrad nur, wenn die
