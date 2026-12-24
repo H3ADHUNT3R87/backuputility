@@ -53,13 +53,16 @@ var setWindowThemeProc = syscall.NewLazyDLL("uxtheme.dll").NewProc("SetWindowThe
 // Scrollbar-Helfer (fehlen im win-Paket): dunkle Standard-Scrollleiste
 // kommt via DarkMode-Theme, der Rest ist klassisches Win32-Scrolling.
 var (
-	procSetScrollInfo  = syscall.NewLazyDLL("user32.dll").NewProc("SetScrollInfo")
-	procShowScrollBar  = syscall.NewLazyDLL("user32.dll").NewProc("ShowScrollBar")
-	procScrollWindowEx = syscall.NewLazyDLL("user32.dll").NewProc("ScrollWindowEx")
+	procSetScrollInfo   = syscall.NewLazyDLL("user32.dll").NewProc("SetScrollInfo")
+	procEnableScrollBar = syscall.NewLazyDLL("user32.dll").NewProc("EnableScrollBar")
+	procScrollWindowEx  = syscall.NewLazyDLL("user32.dll").NewProc("ScrollWindowEx")
 )
 
 const (
 	sbVert           = 1
+	esbEnableBoth    = 0
+	esbDisableBoth   = 3
+	sizeMinimized    = 1
 	swScrollChildren = 0x0003
 	swInvalidate     = 0x0002
 )
@@ -72,6 +75,7 @@ type mwScroll struct {
 	pos      int
 	contentH int
 	clientH  int
+	updating bool
 }
 
 var scroll mwScroll
@@ -88,14 +92,18 @@ func mwContentHeight(mw *walk.MainWindow) int {
 	return maxBottom
 }
 
-func boolToInt(b bool) int {
-	if b {
-		return 1
-	}
-	return 0
-}
-
+// updateMainWindowScroll setzt Scroll-Bereich/-Position. Die Scrollleiste
+// bleibt DAUERHAFT sichtbar — nur aktiv/taub wird umgeschaltet. Ein
+// Ein-/Ausblenden wuerde die Clientflaeche veraendern, erneut WM_SIZE
+// ausloesen und ein Flacker-Ping-Pong erzeugen (deshalb kein
+// ShowScrollBar mehr!). EnableScrollBar veraendert das Layout nicht.
 func updateMainWindowScroll(mw *walk.MainWindow) {
+	if scroll.updating {
+		return
+	}
+	scroll.updating = true
+	defer func() { scroll.updating = false }()
+
 	scroll.clientH = mw.ClientBoundsPixels().Height
 	scroll.contentH = mwContentHeight(mw)
 	maxPos := scroll.contentH - scroll.clientH
@@ -104,6 +112,9 @@ func updateMainWindowScroll(mw *walk.MainWindow) {
 	}
 	if scroll.pos > maxPos {
 		scroll.pos = maxPos
+	}
+	if scroll.pos < 0 {
+		scroll.pos = 0
 	}
 	si := win.SCROLLINFO{
 		CbSize: uint32(unsafe.Sizeof(win.SCROLLINFO{})),
@@ -114,7 +125,11 @@ func updateMainWindowScroll(mw *walk.MainWindow) {
 		NPos:   int32(scroll.pos),
 	}
 	procSetScrollInfo.Call(uintptr(mw.Handle()), sbVert, uintptr(unsafe.Pointer(&si)), 1)
-	procShowScrollBar.Call(uintptr(mw.Handle()), sbVert, uintptr(boolToInt(maxPos > 0)))
+	if maxPos > 0 {
+		procEnableScrollBar.Call(uintptr(mw.Handle()), sbVert, esbEnableBoth)
+	} else {
+		procEnableScrollBar.Call(uintptr(mw.Handle()), sbVert, esbDisableBoth)
+	}
 }
 
 func scrollMainWindowBy(mw *walk.MainWindow, delta int) {
@@ -182,8 +197,11 @@ func subclassMainWindow(mw *walk.MainWindow) {
 
 			case win.WM_SIZE, win.WM_WINDOWPOSCHANGED:
 				r := win.CallWindowProc(scroll.wndProc, hwnd, msg, wp, lp)
-				scroll.pos = 0
-				updateMainWindowScroll(mw)
+				// Leseposition behalten (nur klemmen), NICHT auf 0 setzen —
+				// sonst springt der Inhalt beim Maximieren nach oben.
+				if msg != win.WM_SIZE || wp != sizeMinimized {
+					updateMainWindowScroll(mw)
+				}
 				return r
 			}
 			return win.CallWindowProc(scroll.wndProc, hwnd, msg, wp, lp)
@@ -691,6 +709,8 @@ func runGUI(hidden bool) {
 			lastLbl.SetText(fmt.Sprintf("Letzter Lauf: %s — %d kopiert, %d unverändert, %d Fehler — %s",
 				r.Date, r.Copied, r.Skipped, r.Errors, r.Result))
 		}
+
+		updateMainWindowScroll(mw)
 	}
 
 	// ---- Ereignisse ----

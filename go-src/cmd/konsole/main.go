@@ -8,7 +8,7 @@ import (
 	"backuputility/internal/core"
 )
 
-var version = "1.7.3"
+var version = "1.7.4"
 
 func main() {
 	showVersion := flag.Bool("version", false, "Version anzeigen")
