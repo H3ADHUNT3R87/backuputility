@@ -6,20 +6,26 @@ Ein eigenes Backup-Programm nach dem Vorbild von Veeam: **Sobald die vorher ausg
 
 ![Logo](logo_banner.png)
 
+## ⬇️ Download (immer die neueste Version)
+
+### [⬇️ **BackUpUtilitySetup.exe herunterladen & starten**](https://github.com/H3ADHUNT3R87/backuputility/releases/latest/download/BackUpUtilitySetup.exe)
+
+*(die ZIP mit allen Dateien und die Update-EXE gibt es auf der [Releases-Seite](https://github.com/H3ADHUNT3R87/backuputility/releases/latest))*
+
 ## 🌍 Installation über GitHub (ab v1.7.0)
 
-1. Auf der GitHub-Releases-Seite **`BackUpUtilitySetup.exe`** herunterladen und starten
+1. **[BackUpUtilitySetup.exe herunterladen](https://github.com/H3ADHUNT3R87/backuputility/releases/latest/download/BackUpUtilitySetup.exe)** und starten — direkt, ohne Releases-Seite
 2. GitHub-Repository eintragen (Format `benutzer/repository`) — ist im Installer dauerhaft vorgegeben, wenn du mir den Namen sagst
 3. Installationsordner wählen (Vorschlag: `%LOCALAPPDATA%\BackUpUtility`), ggf. Autostart-Häkchen
 4. „Herunterladen & installieren" — der Installer holt sich **immer die neueste Release** direkt von GitHub
 
-Spätere Updates laufen wie gehabt über die `BackUpUtilityUpdate.exe` (ZIP in den Programmordner legen) — die ZIP gibt es dann ebenfalls auf der GitHub-Releases-Seite. *Hinweis: Das Repo muss öffentlich sein, sonst kann der Installer die Release nicht finden.*
+Spätere Updates laufen wie gehabt über die `BackUpUtilityUpdate.exe` (ZIP in den Programmordner legen) — die ZIP gibt es dann ebenfalls auf der [GitHub-Releases-Seite](https://github.com/H3ADHUNT3R87/backuputility/releases/latest). *Hinweis: Das Repo muss öffentlich sein, sonst kann der Installer die Release nicht finden.*
 
 ## 📦 Was ist im Ordner?
 
 | Datei/Ordner | Zweck |
 |---|---|
-| **`BackUpUtilitySetup.exe`** (Installer) · **`BackUpUtility_v1.7.12_Windows.zip`** (Paket, nur über Releases) | ⭐ **Das fertige Paket für Windows** — entpacken, EXE starten, fertig |
+| **[BackUpUtilitySetup.exe](https://github.com/H3ADHUNT3R87/backuputility/releases/latest/download/BackUpUtilitySetup.exe)** (Installer) · **[BackUpUtility_v1.7.12_Windows.zip](https://github.com/H3ADHUNT3R87/backuputility/releases/latest)** (Paket, nur über Releases) | ⭐ **Das fertige Paket für Windows** — entpacken, EXE starten, fertig |
 | `BackUpUtility/BackUpUtility.exe` | Das Programm (Fenster + Hintergrund-Agent in einer EXE) |
 | `BackUpUtility/BackUpUtilityKonsole.exe` | Konsole-Befehle für Profis (`-backupnow`, `-watch`, `-autostart`) |
 | `BackUpUtility/BackUpUtilityUpdate.exe` | Der Updater — spielt neue Versionen per Doppelklick ein |
