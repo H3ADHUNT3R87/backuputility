@@ -21,3 +21,14 @@ type HardwareEvents struct {
 	Dirty     int    // unsaubere Abschaltungen (Kernel-Power 41)
 	DirtyLast string
 }
+
+// SteamGame = ein Spiel mit lokalen Steam-Cloud-Speicherstaenden
+// (userdata\<Konto-ID>\<AppID>\remote). Nur fuer die Anzeige bzw.
+// als Quelle fuer Backups; die Spiele selbst sind ueber Steam
+// neu ladbar und gehoeren nicht in Backups.
+type SteamGame struct {
+	AppID     string
+	Name      string
+	Dir       string
+	SizeBytes int64
+}

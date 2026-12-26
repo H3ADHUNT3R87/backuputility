@@ -8,7 +8,7 @@ import (
 	"backuputility/internal/core"
 )
 
-var version = "1.11.0"
+var version = "1.12.0"
 
 func main() {
 	showVersion := flag.Bool("version", false, "Version anzeigen")
@@ -17,7 +17,25 @@ func main() {
 	watch := flag.Bool("watch", false, "Ueberwachung starten (Strg+C beendet)")
 	ram := flag.Bool("ram", false, "RAM-Takte anzeigen (SMBIOS)")
 	audit := flag.Bool("audit", false, "System-Check: personalisierte Empfehlungen anzeigen")
+	steam := flag.Bool("steam", false, "Steam-Speicherstände auflisten (userdata/remote)")
 	flag.Parse()
+
+	if *steam {
+		games := core.SteamSaveGames()
+		if len(games) == 0 {
+			fmt.Println("Kein Steam gefunden oder keine Cloud-Speicherstände.")
+			return
+		}
+		var total int64
+		fmt.Printf("Steam-Speicherstände (%d Spiele):\n", len(games))
+		for _, g := range games {
+			fmt.Printf("  %-44s [%7s]  %9.1f MB\n", g.Name, g.AppID, float64(g.SizeBytes)/1e6)
+			total += g.SizeBytes
+		}
+		fmt.Printf("  Gesamt: %.2f GB\n", float64(total)/1e9)
+		fmt.Println("  Ordner:", core.SteamDir()+"\\userdata")
+		return
+	}
 
 	if *audit {
 		fmt.Println("========== System-Check ==========")

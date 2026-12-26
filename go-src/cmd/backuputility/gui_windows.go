@@ -289,6 +289,7 @@ func runGUI(hidden bool) {
 	var (
 		driveItems   []core.Drive
 		driveDisplay []string
+		steamItems   []string
 		exclDisplay  []string
 		rpNames      []string
 		srcItems     []string
@@ -445,6 +446,19 @@ func runGUI(hidden bool) {
 	walk.NewHSpacer(r1)
 	btnDefSrc := push(r1, "Standardordner")
 
+	// ---- Steam-Speicherstaende ----
+	gSteam := newCard(scrollBody, "🎮 Steam-Speicherstände (nur Saves, keine kompletten Spiele)")
+	steamLbl := newLabel(gSteam, "Suche Steam …", colMuted)
+	steamList, _ := walk.NewListBoxWithStyle(gSteam, win.LBS_OWNERDRAWFIXED)
+	steamList.SetItemStyler(darkListStyler{lb: steamList, get: func() []string { return steamItems }})
+	darkTheme(steamList)
+	steamList.SetMinMaxSize(walk.Size{Width: 0, Height: 110}, walk.Size{Width: 0, Height: 110})
+	rSteam := newRow(gSteam)
+	btnSteam := push(rSteam, "＋ Steam-Speicherstände als Quelle hinzufügen")
+	newLabel(gSteam, "Spiele selbst sind über Steam jederzeit neu ladbar — gesichert werden nur die Cloud-Speicherstände "+
+		"(userdata\\<Konto-ID>\\<AppID>\\remote). Screenshots werden ausgenommen. Ältere Spiele ohne Cloud: Saves liegen in "+
+		"Dokumente\\My Games bzw. Saved Games — diese Ordner einfach unter Punkt 1 hinzufügen.", colMuted)
+
 	// ---- 2: Zielplatte ----
 	// Keine ComboBox mehr: Windows liess sie auch mit DarkMode-Theme
 	// nicht zuverlaessig abdunkeln (WM_CTLCOLORLISTBOX-Problem).
@@ -592,6 +606,48 @@ func runGUI(hidden bool) {
 		srcItems = append([]string(nil), cfg.Sources...)
 		srcList.SetModel(srcItems)
 	}
+
+	refreshSteam := func() {
+		games := core.SteamSaveGames()
+		if len(games) == 0 {
+			steamItems = []string{}
+			steamLbl.SetText("Kein Steam gefunden (oder keine Cloud-Speicherstände) — Steam mindestens einmal starten; die Karte füllt sich dann automatisch.")
+			steamLbl.SetTextColor(colMuted)
+			btnSteam.SetEnabled(false)
+		} else {
+			var total int64
+			steamItems = nil
+			for _, g := range games {
+				steamItems = append(steamItems, fmt.Sprintf("%s (%s)  ·  %.1f MB", g.Name, g.AppID, float64(g.SizeBytes)/1e6))
+				total += g.SizeBytes
+			}
+			steamLbl.SetText(fmt.Sprintf("Steam gefunden: %d Spiel(e) mit Speicherständen, zusammen %.2f GB.", len(games), float64(total)/1e9))
+			steamLbl.SetTextColor(colText)
+			btnSteam.SetEnabled(true)
+		}
+		steamList.SetModel(steamItems)
+	}
+	btnSteam.Clicked().Attach(func() {
+		sd := core.SteamDir()
+		if sd == "" {
+			return
+		}
+		ud := filepath.Join(sd, "userdata")
+		clone := *core.GetConfig()
+		for _, s := range clone.Sources {
+			if strings.EqualFold(s, ud) {
+				steamLbl.SetText("Der Steam-userdata-Ordner ist bereits als Quelle eingetragen (siehe Punkt 1).")
+				steamLbl.SetTextColor(colAmber)
+				return
+			}
+		}
+		clone.Sources = append(clone.Sources, ud)
+		core.SaveConfig(&clone)
+		syncSources()
+		steamLbl.SetText("✓ Steam-userdata als Quelle hinzugefügt — die nächsten Sicherungen enthalten alle Spielstände.")
+		steamLbl.SetTextColor(colGreen)
+	})
+	refreshSteam()
 
 	updateDriveStatus := func() {
 		t := core.FindTargetDrive(core.GetConfig())

@@ -158,6 +158,18 @@ func RunAudit() []Finding {
 			"Im Reiter „Backup“ unter Punkt 2 die Platte anklicken.")
 	}
 
+	// ---- Steam-Speicherstaende ----
+	if games := SteamSaveGames(); len(games) > 0 {
+		var total int64
+		for _, g := range games {
+			total += g.SizeBytes
+		}
+		add("info",
+			fmt.Sprintf("Steam: %d Spiel(e) mit Speicherständen gefunden (%.2f GB)", len(games), float64(total)/1e9),
+			"Spiele selbst können über Steam jederzeit neu geladen werden — in Backups gehören nur die Speicherstände (userdata\\<Konto>\\<AppID>\\remote). Ältere Spiele ohne Cloud sichern zusätzlich Dokumente\\My Games und %USERPROFILE%\\Saved Games.",
+			"Im Reiter „Backup“ die Karte „Steam-Speicherstände“ nutzen (Konsole: -steam listet alle Spiele).")
+	}
+
 	// ---- Autostart ----
 	if on, _ := AutostartStatus(); !on {
 		add("warn",
@@ -258,7 +270,7 @@ func RunAudit() []Finding {
 			"Programm einmal über Rechtsklick → „Als Administrator ausführen“ starten (nur für den System-Check nötig).")
 	}
 
-	// ---- Ziel-Frage ganz unten ----
+	// ---- Ziel-Frage ganz unten ----	// ---- Ziel-Frage ganz unten ----
 	if cfg.TargetPath != "" {
 		add("ok", fmt.Sprintf("Ziel festgelegt: %s — System bereit", cfg.TargetPath), "", "")
 	}
