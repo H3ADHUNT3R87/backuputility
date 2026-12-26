@@ -69,6 +69,7 @@ func main() {
 
 	mw.SetBackground(bg)
 	mw.SetTitle("BackUp Utility — Installation")
+	darkTitlebar(uintptr(mw.Handle()))
 	f, _ := walk.NewFont("Segoe UI", 9, 0)
 	mw.SetFont(f)
 	titleF, _ := walk.NewFont("Segoe UI", 16, walk.FontBold)
@@ -332,4 +333,13 @@ func containsSlash(s string) bool {
 		}
 	}
 	return false
+}
+
+var dwmSetWindowAttribute = syscall.NewLazyDLL("dwmapi.dll").NewProc("DwmSetWindowAttribute")
+
+func darkTitlebar(h uintptr) {
+	one := uint32(1)
+	if r, _, _ := dwmSetWindowAttribute.Call(h, 20, uintptr(unsafe.Pointer(&one)), 4); r != 0 {
+		dwmSetWindowAttribute.Call(h, 19, uintptr(unsafe.Pointer(&one)), 4)
+	}
 }

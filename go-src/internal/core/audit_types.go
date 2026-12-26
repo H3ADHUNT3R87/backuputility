@@ -31,4 +31,5 @@ type SteamGame struct {
 	Name      string
 	Dir       string
 	SizeBytes int64
+	Installed bool // Name aus appmanifest gefunden = Spiel installiert
 }

@@ -74,6 +74,18 @@ var (
 
 var setWindowThemeProc = syscall.NewLazyDLL("uxtheme.dll").NewProc("SetWindowTheme")
 
+var dwmSetWindowAttribute = syscall.NewLazyDLL("dwmapi.dll").NewProc("DwmSetWindowAttribute")
+
+// darkTitlebar dunkelt die Windows-Titelzeile ab (DWM, Win10 1809+
+// Attribut 20, aeltere Builds Attribut 19) — sonst sticht die helle
+// Systemleiste unschoen aus dem Dark-Programm heraus.
+func darkTitlebar(h uintptr) {
+	one := uint32(1)
+	if r, _, _ := dwmSetWindowAttribute.Call(h, 20, uintptr(unsafe.Pointer(&one)), 4); r != 0 {
+		dwmSetWindowAttribute.Call(h, 19, uintptr(unsafe.Pointer(&one)), 4)
+	}
+}
+
 // Scrollbar-Helfer (fehlen im win-Paket): dunkle Standard-Scrollleiste
 // kommt via DarkMode-Theme, der Rest ist klassisches Win32-Scrolling.
 var ()
@@ -314,8 +326,9 @@ func runGUI(hidden bool) {
 	boldF, _ := walk.NewFont("Segoe UI", 10, walk.FontBold)
 
 	mw.SetTitle("BackUp Utility v" + version)
+	darkTitlebar(uintptr(mw.Handle()))
 	vl := walk.NewVBoxLayout()
-	vl.SetMargins(walk.Margins{})
+	vl.SetMargins(walk.Margins{VNear: 6})
 	vl.SetSpacing(0)
 	mw.SetLayout(vl)
 
@@ -353,10 +366,10 @@ func runGUI(hidden bool) {
 	darkTheme(scrollBody)
 	darkThemeScrollbarHWND(scrollBody.Handle())
 	svl := walk.NewVBoxLayout()
-	svl.SetMargins(walk.Margins{HNear: 14, VNear: 10, HFar: 14, VFar: 12})
+	svl.SetMargins(walk.Margins{HNear: 14, VNear: 10, HFar: 6, VFar: 12})
 	svl.SetSpacing(8)
 	scrollBody.SetLayout(svl)
-	scrollBody.SizeChanged().Attach(func() { syncScrollViewContent(scrollBody) })
+	scrollBody.SizeChanged().Attach(func() { darkThemeScrollbarHWND(scrollBody.Handle()); syncScrollViewContent(scrollBody) })
 	// Fenstergröße: geplante Größe, aber nie größer als der Arbeitsbereich
 	// des Bildschirms (sonst hängt der untere Bereich unter der Taskleiste).
 	winW, winH := 900, 1010
@@ -452,7 +465,7 @@ func runGUI(hidden bool) {
 	steamList, _ := walk.NewListBoxWithStyle(gSteam, win.LBS_OWNERDRAWFIXED)
 	steamList.SetItemStyler(darkListStyler{lb: steamList, get: func() []string { return steamItems }})
 	darkTheme(steamList)
-	steamList.SetMinMaxSize(walk.Size{Width: 0, Height: 110}, walk.Size{Width: 0, Height: 110})
+	steamList.SetMinMaxSize(walk.Size{Width: 0, Height: 120}, walk.Size{Width: 0, Height: 100000})
 	rSteam := newRow(gSteam)
 	btnSteam := push(rSteam, "＋ Steam-Speicherstände als Quelle hinzufügen")
 	newLabel(gSteam, "Spiele selbst sind über Steam jederzeit neu ladbar — gesichert werden nur die Cloud-Speicherstände "+
@@ -609,19 +622,37 @@ func runGUI(hidden bool) {
 
 	refreshSteam := func() {
 		games := core.SteamSaveGames()
-		if len(games) == 0 {
+		installed := core.SteamInstalledGames()
+		if len(installed) == 0 && len(games) == 0 {
 			steamItems = []string{}
-			steamLbl.SetText("Kein Steam gefunden (oder keine Cloud-Speicherstände) — Steam mindestens einmal starten; die Karte füllt sich dann automatisch.")
+			steamLbl.SetText("Kein Steam gefunden — Steam mindestens einmal starten; die Karte füllt sich dann automatisch.")
 			steamLbl.SetTextColor(colMuted)
 			btnSteam.SetEnabled(false)
 		} else {
-			var total int64
-			steamItems = nil
+			saveMap := map[string]core.SteamGame{}
 			for _, g := range games {
-				steamItems = append(steamItems, fmt.Sprintf("%s (%s)  ·  %.1f MB", g.Name, g.AppID, float64(g.SizeBytes)/1e6))
-				total += g.SizeBytes
+				saveMap[g.AppID] = g
 			}
-			steamLbl.SetText(fmt.Sprintf("Steam gefunden: %d Spiel(e) mit Speicherständen, zusammen %.2f GB.", len(games), float64(total)/1e9))
+			instMap := map[string]bool{}
+			steamItems = nil
+			var total int64
+			withSaves := 0
+			for _, g := range installed {
+				instMap[g.AppID] = true
+				if sg, ok := saveMap[g.AppID]; ok {
+					steamItems = append(steamItems, fmt.Sprintf("✓ %s (%s)  ·  %.1f MB — Speicherstände im Cloud-Ordner", g.Name, g.AppID, float64(sg.SizeBytes)/1e6))
+					total += sg.SizeBytes
+					withSaves++
+				} else {
+					steamItems = append(steamItems, fmt.Sprintf("· %s (%s) — keine userdata-Saves (nur Steam-Cloud oder Ordner wie Dokumente\\My Games)", g.Name, g.AppID))
+				}
+			}
+			for _, g := range games {
+				if !instMap[g.AppID] {
+					steamItems = append(steamItems, fmt.Sprintf("· AppID %s — Überrest, Spiel nicht (mehr) installiert  ·  %.1f MB", g.AppID, float64(g.SizeBytes)/1e6))
+				}
+			}
+			steamLbl.SetText(fmt.Sprintf("Steam: %d Spiel(e) installiert — %d mit lokalen Speicherständen (zusammen %.2f GB).", len(installed), withSaves, float64(total)/1e9))
 			steamLbl.SetTextColor(colText)
 			btnSteam.SetEnabled(true)
 		}
@@ -1067,11 +1098,11 @@ func runGUI(hidden bool) {
 	darkThemeScrollbarHWND(checkScroll.Handle())
 	{
 		cv := walk.NewVBoxLayout()
-		cv.SetMargins(walk.Margins{HNear: 14, VNear: 10, HFar: 14, VFar: 12})
+		cv.SetMargins(walk.Margins{HNear: 14, VNear: 10, HFar: 6, VFar: 12})
 		cv.SetSpacing(8)
 		checkScroll.SetLayout(cv)
 	}
-	checkScroll.SizeChanged().Attach(func() { syncScrollViewContent(checkScroll) })
+	checkScroll.SizeChanged().Attach(func() { darkThemeScrollbarHWND(checkScroll.Handle()); syncScrollViewContent(checkScroll) })
 
 	checkHead := newCard(checkScroll, "🧠 System-Check — was dieser PC besser machen kann")
 	checkHint := newLabel(checkHead, "Nur was lesbar ist wird geprüft — jede Warnung nennt die konkrete Aktion.", colMuted)

@@ -1,4 +1,4 @@
-# 🛡️ BackUp Utility — Backup-Programm für Windows (v1.12.0)
+# 🛡️ BackUp Utility — Backup-Programm für Windows (v1.12.1)
 
 Ein eigenes Backup-Programm nach dem Vorbild von Veeam: **Sobald die vorher ausgewählte externe Festplatte angesteckt wird, startet automatisch ein Backup der vorher festgelegten Ordner/Dateien.**
 
@@ -25,7 +25,7 @@ Spätere Updates laufen wie gehabt über die `BackUpUtilityUpdate.exe` (ZIP in d
 
 | Datei/Ordner | Zweck |
 |---|---|
-| **[BackUpUtilitySetup.exe](https://github.com/H3ADHUNT3R87/backuputility/releases/latest/download/BackUpUtilitySetup.exe)** (Installer) · **[BackUpUtility_v1.12.0_Windows.zip](https://github.com/H3ADHUNT3R87/backuputility/releases/latest)** (Paket, nur über Releases) | ⭐ **Das fertige Paket für Windows** — entpacken, EXE starten, fertig |
+| **[BackUpUtilitySetup.exe](https://github.com/H3ADHUNT3R87/backuputility/releases/latest/download/BackUpUtilitySetup.exe)** (Installer) · **[BackUpUtility_v1.12.1_Windows.zip](https://github.com/H3ADHUNT3R87/backuputility/releases/latest)** (Paket, nur über Releases) | ⭐ **Das fertige Paket für Windows** — entpacken, EXE starten, fertig |
 | `BackUpUtility/BackUpUtility.exe` | Das Programm (Fenster + Hintergrund-Agent in einer EXE) |
 | `BackUpUtility/BackUpUtilityKonsole.exe` | Konsole-Befehle für Profis (`-backupnow`, `-watch`, `-autostart`) |
 | `BackUpUtility/BackUpUtilityUpdate.exe` | Der Updater — spielt neue Versionen per Doppelklick ein |
@@ -107,7 +107,7 @@ Im Programmordner liegt **BackUpUtilityUninstall.exe** — Doppelklick genügt. 
 
 ## 🎮 Steam-Speicherstände sichern (ab v1.12.0)
 
-Die Karte **„Steam-Speicherstände"** erkennt die Steam-Installation (Registry), listet **pro Spiel** die lokalen Cloud-Speicherstände (`Steam\userdata\<Konto-ID>\<AppID>\remote`) inkl. Größe und fügt sie auf einen Klick als Quelle hinzu — es werden **nur Saves gesichert, keine kompletten Spiele** (die sind über Steam jederzeit neu ladbar). Screenshots (AppID 760) werden ausgenommen. Ältere Spiele ohne Steam-Cloud sichern zusätzlich über `Dokumente\My Games` bzw. `%USERPROFILE%\Saved Games`. Live-Liste: `BackUpUtilityKonsole.exe -steam`
+Die Karte **„Steam-Speicherstände"** erkennt die Steam-Installation (Registry), listet **pro Spiel** die lokalen Cloud-Speicherstände (`Steam\userdata\<Konto-ID>\<AppID>\remote`) inkl. Größe und fügt sie auf einen Klick als Quelle hinzu — es werden **nur Saves gesichert, keine kompletten Spiele** (die sind über Steam jederzeit neu ladbar). Screenshots (AppID 760) werden ausgenommen. Ältere Spiele ohne Steam-Cloud sichern zusätzlich über `Dokumente\My Games` bzw. `%USERPROFILE%\Saved Games`. Seit v1.12.1 listet die Karte **alle installierten Spiele** (✓ = lokale Saves im Cloud-Ordner, · = Saves nur in Steam-Cloud bzw. in anderen Ordnern wie `Dokumente\My Games` — Reste nicht mehr installierter Spiele sind gekennzeichnet), und die Liste wächst mit statt innener zu scrollen. Live-Liste: `BackUpUtilityKonsole.exe -steam`
 
 ## 🛠 Nützliche Befehle (BackUpUtilityKonsole.exe)
 

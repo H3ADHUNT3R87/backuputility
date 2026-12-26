@@ -8,7 +8,7 @@ import (
 	"backuputility/internal/core"
 )
 
-var version = "1.12.0"
+var version = "1.12.1"
 
 func main() {
 	showVersion := flag.Bool("version", false, "Version anzeigen")
@@ -22,17 +22,35 @@ func main() {
 
 	if *steam {
 		games := core.SteamSaveGames()
-		if len(games) == 0 {
-			fmt.Println("Kein Steam gefunden oder keine Cloud-Speicherstände.")
+		installed := core.SteamInstalledGames()
+		if len(installed) == 0 && len(games) == 0 {
+			fmt.Println("Kein Steam gefunden — Steam mindestens einmal starten.")
 			return
 		}
-		var total int64
-		fmt.Printf("Steam-Speicherstände (%d Spiele):\n", len(games))
+		saveMap := map[string]core.SteamGame{}
 		for _, g := range games {
-			fmt.Printf("  %-44s [%7s]  %9.1f MB\n", g.Name, g.AppID, float64(g.SizeBytes)/1e6)
-			total += g.SizeBytes
+			saveMap[g.AppID] = g
 		}
-		fmt.Printf("  Gesamt: %.2f GB\n", float64(total)/1e9)
+		instMap := map[string]bool{}
+		var total int64
+		withSaves := 0
+		fmt.Printf("Steam (%d installierte Spiele):\n", len(installed))
+		for _, g := range installed {
+			instMap[g.AppID] = true
+			if sg, ok := saveMap[g.AppID]; ok {
+				fmt.Printf("  ✓ %-44s [%7s]  %9.1f MB\n", g.Name, g.AppID, float64(sg.SizeBytes)/1e6)
+				total += sg.SizeBytes
+				withSaves++
+			} else {
+				fmt.Printf("  · %-44s [%7s]  keine userdata-Saves\n", g.Name, g.AppID)
+			}
+		}
+		for _, g := range games {
+			if !instMap[g.AppID] {
+				fmt.Printf("  · AppID %-38s [%7s]  %9.1f MB (nicht installiert)\n", "", g.AppID, float64(g.SizeBytes)/1e6)
+			}
+		}
+		fmt.Printf("  Zusammen lokale Saves: %.2f GB (%d Spiele)\n", float64(total)/1e9, withSaves)
 		fmt.Println("  Ordner:", core.SteamDir()+"\\userdata")
 		return
 	}

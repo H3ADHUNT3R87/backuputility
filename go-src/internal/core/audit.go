@@ -159,14 +159,15 @@ func RunAudit() []Finding {
 	}
 
 	// ---- Steam-Speicherstaende ----
-	if games := SteamSaveGames(); len(games) > 0 {
+	if inst := SteamInstalledGames(); len(inst) > 0 {
+		games := SteamSaveGames()
 		var total int64
 		for _, g := range games {
 			total += g.SizeBytes
 		}
 		add("info",
-			fmt.Sprintf("Steam: %d Spiel(e) mit Speicherständen gefunden (%.2f GB)", len(games), float64(total)/1e9),
-			"Spiele selbst können über Steam jederzeit neu geladen werden — in Backups gehören nur die Speicherstände (userdata\\<Konto>\\<AppID>\\remote). Ältere Spiele ohne Cloud sichern zusätzlich Dokumente\\My Games und %USERPROFILE%\\Saved Games.",
+			fmt.Sprintf("Steam: %d Spiel(e) installiert, %d mit lokalen Speicherständen (%.2f GB)", len(inst), len(games), float64(total)/1e9),
+			"Spiele selbst können über Steam jederzeit neu geladen werden — in Backups gehören nur die Speicherstände (userdata\\<Konto>\\<AppID>\\remote). Spiele ohne dortige Saves legen sie in Dokumente\\My Games, %USERPROFILE%\\Saved Games oder AppData ab.",
 			"Im Reiter „Backup“ die Karte „Steam-Speicherstände“ nutzen (Konsole: -steam listet alle Spiele).")
 	}
 

@@ -102,6 +102,7 @@ func main() {
 	defer cardBrush.Dispose()
 	mw.SetBackground(bgBrush)
 	mw.SetTitle("BackUp Utility — Deinstallation")
+	darkTitlebar(uintptr(mw.Handle()))
 	f, _ := walk.NewFont("Segoe UI", 9, 0)
 	mw.SetFont(f)
 	titleF, _ := walk.NewFont("Segoe UI", 15, walk.FontBold)
@@ -286,4 +287,13 @@ func exeDir() string {
 		return filepath.Dir(exe)
 	}
 	return "."
+}
+
+var dwmSetWindowAttribute = syscall.NewLazyDLL("dwmapi.dll").NewProc("DwmSetWindowAttribute")
+
+func darkTitlebar(h uintptr) {
+	one := uint32(1)
+	if r, _, _ := dwmSetWindowAttribute.Call(h, 20, uintptr(unsafe.Pointer(&one)), 4); r != 0 {
+		dwmSetWindowAttribute.Call(h, 19, uintptr(unsafe.Pointer(&one)), 4)
+	}
 }
