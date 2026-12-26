@@ -14,8 +14,9 @@ import (
 )
 
 var (
-	acfNameRe = regexp.MustCompile(`"name"\s+"([^"]*)"`)
-	libPathRe = regexp.MustCompile(`"path"\s+"([^"]*)"`)
+	acfNameRe    = regexp.MustCompile(`"name"\s+"([^"]*)"`)
+	acfInstallRe = regexp.MustCompile(`"installdir"\s+"([^"]*)"`)
+	libPathRe    = regexp.MustCompile(`"path"\s+"([^"]*)"`)
 )
 
 // SteamDir liefert den Steam-Installationsordner (Registry
@@ -64,14 +65,21 @@ func isSteamSystemApp(name string) bool {
 		strings.Contains(n, "proton")
 }
 
-// steamManifests: AppID -> Name aller installierten Apps (alle
-// appmanifest_<AppID>.acf aller Bibliotheken).
-func steamManifests() map[string]string {
+// steamAppInfo: Name + Installordner aus dem appmanifest.
+type steamAppInfo struct {
+	name       string
+	installdir string
+	lib        string
+}
+
+// steamManifestInfo liest alle appmanifest_<AppID>.acf aller
+// Bibliotheken ein.
+func steamManifestInfo() map[string]steamAppInfo {
 	sd := SteamDir()
 	if sd == "" {
 		return nil
 	}
-	names := map[string]string{}
+	out := map[string]steamAppInfo{}
 	for _, lib := range steamLibraries(sd) {
 		entries, err := os.ReadDir(filepath.Join(lib, "steamapps"))
 		if err != nil {
@@ -83,12 +91,30 @@ func steamManifests() map[string]string {
 				continue
 			}
 			appid := strings.TrimSuffix(strings.TrimPrefix(n, "appmanifest_"), ".acf")
-			if data, err := os.ReadFile(filepath.Join(lib, "steamapps", n)); err == nil {
-				if m := acfNameRe.FindStringSubmatch(string(data)); m != nil && names[appid] == "" {
-					names[appid] = m[1]
-				}
+			data, err := os.ReadFile(filepath.Join(lib, "steamapps", n))
+			if err != nil {
+				continue
+			}
+			info := steamAppInfo{lib: lib}
+			if m := acfNameRe.FindStringSubmatch(string(data)); m != nil {
+				info.name = m[1]
+			}
+			if m := acfInstallRe.FindStringSubmatch(string(data)); m != nil {
+				info.installdir = m[1]
+			}
+			if info.name != "" && out[appid].name == "" {
+				out[appid] = info
 			}
 		}
+	}
+	return out
+}
+
+func steamManifests() map[string]string {
+	info := steamManifestInfo()
+	names := make(map[string]string, len(info))
+	for id, a := range info {
+		names[id] = a.name
 	}
 	return names
 }
@@ -112,26 +138,178 @@ func dirSizeFiles(dir string) (int64, int) {
 }
 
 // SteamInstalledGames listet ALLE installierten Spiele (aus den
-// appmanifests) — auch solche ohne userdata-Speicherstaende, damit
-// die Karte zeigt, welche Spiele ihre Saves woanders ablegen.
+// appmanifests) — auch solche ohne userdata-Speicherstaende.
 func SteamInstalledGames() []SteamGame {
-	names := steamManifests()
+	info := steamManifestInfo()
 	var out []SteamGame
-	for id, name := range names {
-		if isSteamSystemApp(name) {
+	for id, a := range info {
+		if isSteamSystemApp(a.name) {
 			continue
 		}
-		out = append(out, SteamGame{AppID: id, Name: name, Installed: true})
+		out = append(out, SteamGame{AppID: id, Name: a.name, Installed: true})
 	}
 	sort.Slice(out, func(i, j int) bool { return out[i].Name < out[j].Name })
 	return out
 }
 
+// expandWin ersetzt %VAR%-Umgebungsverweise (Registry-Pfade).
+func expandWin(s string) string {
+	for _, v := range []string{"USERPROFILE", "LOCALAPPDATA", "APPDATA", "SystemDrive", "SystemRoot", "HOMEDRIVE", "HOMEPATH"} {
+		if val := os.Getenv(v); val != "" {
+			s = strings.ReplaceAll(strings.ReplaceAll(s, "%"+v+"%", val), "%"+strings.ToLower(v)+"%", val)
+		}
+	}
+	return s
+}
+
+// documentsDir: der echte Dokumente-Ordner (Registry "User Shell
+// Folders" -> Personal, sonst %USERPROFILE%\Documents).
+func documentsDir() string {
+	if k, err := registry.OpenKey(registry.CURRENT_USER,
+		`Software\Microsoft\Windows\CurrentVersion\Explorer\User Shell Folders`,
+		registry.QUERY_VALUE); err == nil {
+		p, _, _ := k.GetStringValue("Personal")
+		k.Close()
+		if p != "" {
+			return filepath.Clean(expandWin(p))
+		}
+	}
+	if h, err := os.UserHomeDir(); err == nil {
+		return filepath.Join(h, "Documents")
+	}
+	return ""
+}
+
+// normGameName: Kleinbuchstaben, nur Buchstaben+Ziffern — damit
+// "The Witcher 3: Wild Hunt" auch "The Witcher 3" erkennt.
+func normGameName(s string) string {
+	var b strings.Builder
+	for _, r := range strings.ToLower(s) {
+		if (r >= 'a' && r <= 'z') || (r >= '0' && r <= '9') {
+			b.WriteRune(r)
+		}
+	}
+	return b.String()
+}
+
+func gameNameMatches(gameNorm, candidate string) bool {
+	c := normGameName(candidate)
+	if len(c) < 4 || gameNorm == "" {
+		return false
+	}
+	return c == gameNorm || strings.Contains(c, gameNorm) || strings.Contains(gameNorm, c)
+}
+
+// saveSubfolderNames: Unterordner im SPIELORDNER selbst, in denen
+// manche Spiele ihre Saves ablegen.
+var saveSubfolderNames = map[string]bool{
+	"save": true, "saves": true, "savedata": true, "savegames": true,
+	"save_data": true, "savegame": true, "profiles": true, "profile": true,
+	"slots": true, "gamesaves": true,
+}
+
+// SteamExternalSaves sucht fuer jedes installierte Spiel die
+// typischen Save-Orter AUSSERHALB Steam: Dokumente\My Games,
+// Dokumente, Saved Games, AppData (Local/Roaming/LocalLow — dort
+// oft <Entwickler>/<Spiel>, z. B. Unity) sowie Save-Unterordner im
+// Spielordner selbst. Rueckgabe: AppID -> gefundene Ordner.
+func SteamExternalSaves() map[string][]string {
+	info := steamManifestInfo()
+	if len(info) == 0 {
+		return nil
+	}
+
+	type root struct {
+		dir   string
+		depth int
+	}
+	home, _ := os.UserHomeDir()
+	var roots []root
+	if doc := documentsDir(); doc != "" {
+		roots = append(roots, root{filepath.Join(doc, "My Games"), 2}, root{doc, 1})
+	}
+	if home != "" {
+		roots = append(roots,
+			root{filepath.Join(home, "Saved Games"), 2},
+			root{filepath.Join(home, "AppData", "LocalLow"), 2},
+		)
+	}
+	// APPDATA = AppData\Roaming, LOCALAPPDATA = AppData\Local:
+	if ro := os.Getenv("APPDATA"); ro != "" {
+		roots = append(roots, root{ro, 2})
+	}
+	if la := os.Getenv("LOCALAPPDATA"); la != "" {
+		roots = append(roots, root{la, 2})
+	}
+
+	// Kandidaten-Ordner je Root einsammeln (nur ReadDir, kein Walk)
+	var candidates []string
+	for _, r := range roots {
+		if r.dir == "" {
+			continue
+		}
+		dirs := []string{r.dir}
+		for d := 1; d <= r.depth; d++ {
+			var next []string
+			for _, dd := range dirs {
+				entries, err := os.ReadDir(dd)
+				if err != nil {
+					continue
+				}
+				for _, e := range entries {
+					if e.IsDir() {
+						p := filepath.Join(dd, e.Name())
+						candidates = append(candidates, p)
+						next = append(next, p)
+					}
+				}
+			}
+			dirs = next
+		}
+	}
+
+	out := map[string][]string{}
+	for id, a := range info {
+		if isSteamSystemApp(a.name) {
+			continue
+		}
+		gn := normGameName(a.name)
+		var found []string
+		seen := map[string]bool{}
+		add := func(p string) {
+			if !seen[p] {
+				seen[p] = true
+				found = append(found, p)
+			}
+		}
+		for _, c := range candidates {
+			if gameNameMatches(gn, filepath.Base(c)) {
+				add(c)
+			}
+		}
+		// Save-Unterordner im Spielordner selbst
+		if a.installdir != "" {
+			gd := filepath.Join(a.lib, "steamapps", "common", a.installdir)
+			if entries, err := os.ReadDir(gd); err == nil {
+				for _, e := range entries {
+					if e.IsDir() && saveSubfolderNames[strings.ToLower(e.Name())] {
+						add(filepath.Join(gd, e.Name()))
+					}
+				}
+			}
+		}
+		if len(found) > 0 {
+			sort.Strings(found)
+			out[id] = found
+		}
+	}
+	return out
+}
+
 // SteamSaveGames listet die lokalen Steam-Cloud-Speicherstaende:
 // userdata\<Konto-ID>\<AppID>\remote bzw. remotecache.vdf direkt im
-// AppID-Ordner (Auto-Cloud). AppID 7 (Steam Client Bootstrapper) und
-// 760 (Screenshots) werden ausgenommen. Spiele, die nicht (mehr)
-// installiert sind, kommen mit Installed=false durch (Ueberreste).
+// AppID-Ordner (Auto-Cloud). Steam-eigene Eintraege (AppID 7, 760)
+// werden ausgenommen.
 func SteamSaveGames() []SteamGame {
 	sd := SteamDir()
 	if sd == "" {
@@ -142,7 +320,7 @@ func SteamSaveGames() []SteamGame {
 	if err != nil {
 		return nil
 	}
-	seen := map[string]int{} // AppID -> Index in out (mehrere Konten addieren)
+	seen := map[string]int{}
 	var out []SteamGame
 	for _, acc := range accounts {
 		if !acc.IsDir() {

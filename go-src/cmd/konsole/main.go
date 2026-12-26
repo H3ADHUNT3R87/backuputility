@@ -8,7 +8,7 @@ import (
 	"backuputility/internal/core"
 )
 
-var version = "1.12.1"
+var version = "1.13.0"
 
 func main() {
 	showVersion := flag.Bool("version", false, "Version anzeigen")
@@ -31,6 +31,7 @@ func main() {
 		for _, g := range games {
 			saveMap[g.AppID] = g
 		}
+		extSaves := core.SteamExternalSaves()
 		instMap := map[string]bool{}
 		var total int64
 		withSaves := 0
@@ -43,6 +44,9 @@ func main() {
 				withSaves++
 			} else {
 				fmt.Printf("  · %-44s [%7s]  keine userdata-Saves\n", g.Name, g.AppID)
+				for _, d := range extSaves[g.AppID] {
+					fmt.Printf("        → Saves: %s\n", d)
+				}
 			}
 		}
 		for _, g := range games {

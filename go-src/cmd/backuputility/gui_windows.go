@@ -468,6 +468,8 @@ func runGUI(hidden bool) {
 	steamList.SetMinMaxSize(walk.Size{Width: 0, Height: 120}, walk.Size{Width: 0, Height: 100000})
 	rSteam := newRow(gSteam)
 	btnSteam := push(rSteam, "＋ Steam-Speicherstände als Quelle hinzufügen")
+	btnSteamExt := push(rSteam, "＋ externe Save-Ordner hinzufügen")
+	btnSteamExt.SetEnabled(false)
 	newLabel(gSteam, "Spiele selbst sind über Steam jederzeit neu ladbar — gesichert werden nur die Cloud-Speicherstände "+
 		"(userdata\\<Konto-ID>\\<AppID>\\remote). Screenshots werden ausgenommen. Ältere Spiele ohne Cloud: Saves liegen in "+
 		"Dokumente\\My Games bzw. Saved Games — diese Ordner einfach unter Punkt 1 hinzufügen.", colMuted)
@@ -623,11 +625,13 @@ func runGUI(hidden bool) {
 	refreshSteam := func() {
 		games := core.SteamSaveGames()
 		installed := core.SteamInstalledGames()
+		extSaves := core.SteamExternalSaves()
 		if len(installed) == 0 && len(games) == 0 {
 			steamItems = []string{}
 			steamLbl.SetText("Kein Steam gefunden — Steam mindestens einmal starten; die Karte füllt sich dann automatisch.")
 			steamLbl.SetTextColor(colMuted)
 			btnSteam.SetEnabled(false)
+			btnSteamExt.SetEnabled(false)
 		} else {
 			saveMap := map[string]core.SteamGame{}
 			for _, g := range games {
@@ -637,6 +641,7 @@ func runGUI(hidden bool) {
 			steamItems = nil
 			var total int64
 			withSaves := 0
+			extFound := 0
 			for _, g := range installed {
 				instMap[g.AppID] = true
 				if sg, ok := saveMap[g.AppID]; ok {
@@ -644,7 +649,16 @@ func runGUI(hidden bool) {
 					total += sg.SizeBytes
 					withSaves++
 				} else {
-					steamItems = append(steamItems, fmt.Sprintf("· %s (%s) — keine userdata-Saves (nur Steam-Cloud oder Ordner wie Dokumente\\My Games)", g.Name, g.AppID))
+					if extDirs := extSaves[g.AppID]; len(extDirs) > 0 {
+						extra := ""
+						if len(extDirs) > 1 {
+							extra = fmt.Sprintf(" (+%d weitere)", len(extDirs)-1)
+						}
+						steamItems = append(steamItems, fmt.Sprintf("· %s (%s) — Saves außerhalb Steam: %s%s", g.Name, g.AppID, extDirs[0], extra))
+						extFound++
+					} else {
+						steamItems = append(steamItems, fmt.Sprintf("· %s (%s) — keine lokalen Saves gefunden (nur Steam-Cloud oder unerkannter Ordner)", g.Name, g.AppID))
+					}
 				}
 			}
 			for _, g := range games {
@@ -652,9 +666,10 @@ func runGUI(hidden bool) {
 					steamItems = append(steamItems, fmt.Sprintf("· AppID %s — Überrest, Spiel nicht (mehr) installiert  ·  %.1f MB", g.AppID, float64(g.SizeBytes)/1e6))
 				}
 			}
-			steamLbl.SetText(fmt.Sprintf("Steam: %d Spiel(e) installiert — %d mit lokalen Speicherständen (zusammen %.2f GB).", len(installed), withSaves, float64(total)/1e9))
+			steamLbl.SetText(fmt.Sprintf("Steam: %d Spiel(e) installiert — %d mit Cloud-Saves (%.2f GB), %d mit gefundenen Save-Ordnern außerhalb Steam.", len(installed), withSaves, float64(total)/1e9, extFound))
 			steamLbl.SetTextColor(colText)
 			btnSteam.SetEnabled(true)
+			btnSteamExt.SetEnabled(extFound > 0)
 		}
 		steamList.SetModel(steamItems)
 	}
@@ -676,6 +691,35 @@ func runGUI(hidden bool) {
 		core.SaveConfig(&clone)
 		syncSources()
 		steamLbl.SetText("✓ Steam-userdata als Quelle hinzugefügt — die nächsten Sicherungen enthalten alle Spielstände.")
+		steamLbl.SetTextColor(colGreen)
+	})
+	btnSteamExt.Clicked().Attach(func() {
+		extSaves := core.SteamExternalSaves()
+		added := 0
+		clone := *core.GetConfig()
+		for _, dirs := range extSaves {
+			for _, d := range dirs {
+				dup := false
+				for _, s2 := range clone.Sources {
+					if strings.EqualFold(s2, d) {
+						dup = true
+						break
+					}
+				}
+				if !dup {
+					clone.Sources = append(clone.Sources, d)
+					added++
+				}
+			}
+		}
+		if added == 0 {
+			steamLbl.SetText("Keine neuen Save-Ordner — alle gefundenen sind bereits als Quellen eingetragen.")
+			steamLbl.SetTextColor(colAmber)
+			return
+		}
+		core.SaveConfig(&clone)
+		syncSources()
+		steamLbl.SetText(fmt.Sprintf("✓ %d externe Spielstand-Ordner als Quellen hinzugefügt (siehe Punkt 1).", added))
 		steamLbl.SetTextColor(colGreen)
 	})
 	refreshSteam()

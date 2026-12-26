@@ -167,8 +167,8 @@ func RunAudit() []Finding {
 		}
 		add("info",
 			fmt.Sprintf("Steam: %d Spiel(e) installiert, %d mit lokalen Speicherständen (%.2f GB)", len(inst), len(games), float64(total)/1e9),
-			"Spiele selbst können über Steam jederzeit neu geladen werden — in Backups gehören nur die Speicherstände (userdata\\<Konto>\\<AppID>\\remote). Spiele ohne dortige Saves legen sie in Dokumente\\My Games, %USERPROFILE%\\Saved Games oder AppData ab.",
-			"Im Reiter „Backup“ die Karte „Steam-Speicherstände“ nutzen (Konsole: -steam listet alle Spiele).")
+			"Spiele selbst können über Steam jederzeit neu geladen werden — in Backups gehören nur die Speicherstände. Das Programm findet Save-Ordner außerhalb Steam automatisch: Dokumente\\My Games, Saved Games, AppData (Local/Roaming/LocalLow) und Save-Unterordner im Spielordner.",
+			"Im Reiter „Backup“ die Karte „Steam-Speicherstände“ nutzen — Button „externe Save-Ordner hinzufügen“ (Konsole: -steam listet alle Spiele).")
 	}
 
 	// ---- Autostart ----
