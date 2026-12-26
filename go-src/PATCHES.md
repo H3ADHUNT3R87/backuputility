@@ -55,3 +55,23 @@ cs := fb.clientSizeFromSizePixels(fb.proposedSize)
 Die folgenden Zeilen `cbp := ...`, `fb.clientComposite.SetBoundsPixels(...)`
 und `fb.performLayout <- cli` bleiben unveraendert — Kinder werden in der
 tatsaechlichen Fenstergroesse layoutet.)
+
+
+## Patch 3 — scrollview.go: ScrollView streckt horizontal (v1.13.1)
+
+**Symptom:** Ab ~1100px Fensterbreite blieb rechts neben der Scrollleiste
+(ein Streifen Seitenhintergrund; das ScrollView saß mit seiner Idealbreite
+~mittig in der Seite statt sich zu strecken. Auch der System-Check-Reiter
+betroffen.
+
+**Ursache:** `ScrollView.CreateLayoutItem` setzte die Layout-Flags
+`ShrinkableHorz|GrowableHorz|GreedyHorz` nur bei `Scrollbars(horizontal=true)`.
+Mit `SetScrollbars(false, true)` (unser Standard) hatte das ScrollView-Item
+KEINE horizontalen Flags — die Box-Strecke (VBL der Seite) vergibt
+Zusatzbreite aber nur an `GreedyHorz`-Kinder (boxlayout.go: greedy-Gruppen).
+
+**Fix:** Die drei Horz-Flags werden jetzt immer gesetzt; nur die
+Ideal-Höhen-Anpassung (Reserve für einen H-Balken) bleibt an `h` gebunden.
+
+**Risiko:** Keins ersichtlich — mit `h=true` unverändert; H-Scroll-Range
+bleibt unbenutzt (WS_HSCROLL aus, syncScrollViewContent setzt X=0).

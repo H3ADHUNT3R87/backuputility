@@ -141,8 +141,11 @@ func syncScrollViewContent(sv *walk.ScrollView) {
 	// Anfang zurueckgesetzt ("Springt nach einer Sekunde nach oben").
 	cur := cb.BoundsPixels()
 	wantH := h + 12
-	if cur.Width != w || cur.Height != wantH {
-		cb.SetBoundsPixels(walk.Rectangle{X: cur.X, Y: cur.Y, Width: w, Height: wantH})
+	if cur.X != 0 || cur.Width != w || cur.Height != wantH {
+		// X immer 0: horizontal wird nie gescrollt; ein von walk ggf.
+		// gesetzter X-Versatz (alter H-Scroll-Stand) wuerde den Inhalt
+		// seitlich verruecken. Nur Y bewahren — es IST die Scroll-Position.
+		cb.SetBoundsPixels(walk.Rectangle{X: 0, Y: cur.Y, Width: w, Height: wantH})
 	}
 }
 
