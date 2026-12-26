@@ -33,7 +33,7 @@ import (
 	"time"
 )
 
-var updaterVersion = "1.13.1"
+var updaterVersion = "1.13.2"
 
 type UpdateInfo struct {
 	Version string   `json:"version"`
@@ -338,7 +338,7 @@ func main() {
 			fmt.Println("ok")
 			srcs = append(srcs, dst)
 		}
-		wasRunning := processRunning("BackUpUtility.exe") || processRunning("BackUpUtilityKonsole.exe")
+		wasRunning := closeAppForUpdate()
 		applyUpdate(dir, info.Files, srcs, "")
 		writeUninstallKey(dir, info.Version)
 		restartIfRunning(wasRunning, appExe, dir)
@@ -412,7 +412,7 @@ func main() {
 			srcs = append(srcs, p)
 		}
 
-		wasRunning := processRunning("BackUpUtility.exe") || processRunning("BackUpUtilityKonsole.exe")
+		wasRunning := closeAppForUpdate()
 		applyUpdate(dir, names, srcs, best.path)
 		writeUninstallKey(dir, best.info.Version)
 
@@ -453,7 +453,7 @@ func main() {
 		names = append(names, name)
 		srcs = append(srcs, p)
 	}
-	wasRunning := processRunning("BackUpUtility.exe") || processRunning("BackUpUtilityKonsole.exe")
+	wasRunning := closeAppForUpdate()
 	applyUpdate(dir, names, srcs, "")
 	writeUninstallKey(dir, info.Version)
 	restartIfRunning(wasRunning, appExe, dir)
@@ -543,6 +543,23 @@ func moveFile(src, dst string) error {
 		return err
 	}
 	return os.Remove(src)
+}
+
+// closeAppForUpdate beendet laufende Programmteile VOR dem Einspielen
+// des Updates (deren EXEs waeren sonst gegen Umbenennen/Kopieren
+// gesperrt) und meldet, ob nach dem Update neu gestartet werden soll.
+func closeAppForUpdate() bool {
+	was := processRunning("BackUpUtility.exe") || processRunning("BackUpUtilityKonsole.exe")
+	if !was {
+		return false
+	}
+	fmt.Println("Beende BackUp Utility für das Update ...")
+	if runtime.GOOS == "windows" {
+		exec.Command("taskkill", "/F", "/IM", "BackUpUtility.exe").Run()
+		exec.Command("taskkill", "/F", "/IM", "BackUpUtilityKonsole.exe").Run()
+		time.Sleep(800 * time.Millisecond)
+	}
+	return was
 }
 
 func restartIfRunning(wasRunning bool, appExe, dir string) {

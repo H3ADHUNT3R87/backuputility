@@ -10,6 +10,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"runtime"
 	"syscall"
 	"time"
 	"unsafe"
@@ -227,9 +228,18 @@ func main() {
 
 		go func() {
 			if name := LockedExe(dest); name != "" {
-				setStatus("❌ "+name+" läuft gerade — bitte zuerst beenden (Tray-Symbol unten rechts, Rechtsklick → Beenden), dann erneut klicken.", colRed)
-				mw.Synchronize(func() { installBtn.SetEnabled(true) })
-				return
+				// Programm läuft → automatisch beenden und erneut prüfen.
+				setStatus("Beende laufendes BackUp Utility …", colMuted)
+				if runtime.GOOS == "windows" {
+					exec.Command("taskkill", "/F", "/IM", "BackUpUtility.exe").Run()
+					exec.Command("taskkill", "/F", "/IM", "BackUpUtilityKonsole.exe").Run()
+					time.Sleep(1200 * time.Millisecond)
+				}
+				if name2 := LockedExe(dest); name2 != "" {
+					setStatus("❌ "+name2+" läuft weiterhin — bitte zuerst beenden (Tray-Symbol unten rechts, Rechtsklick → Beenden), dann erneut klicken.", colRed)
+					mw.Synchronize(func() { installBtn.SetEnabled(true) })
+					return
+				}
 			}
 			setStatus("Suche neueste Version auf GitHub …", colMuted)
 			setPct(0)
