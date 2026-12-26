@@ -144,7 +144,13 @@ func main() {
 	destLE.SetTextColor(colText)
 	darkTheme(destLE)
 	destLE.SetBackground(fieldBr)
-	if la := os.Getenv("LOCALAPPDATA"); la != "" {
+	// Vorhandene Installation automatisch vorschlagen (Registry-
+	// Eintrag aus früheren Installationen/Updates, dann übliche
+	// Ordner auf festen Laufwerken). Der grüne "✓ Bereits
+	// installiert"-Hinweis erscheint dadurch automatisch.
+	if found := findExistingInstall(); found != "" {
+		destLE.SetText(found)
+	} else if la := os.Getenv("LOCALAPPDATA"); la != "" {
 		destLE.SetText(filepath.Join(la, "BackUpUtility"))
 	}
 	btnBrowse := push(r2, "Ändern…")
@@ -352,4 +358,57 @@ func darkTitlebar(h uintptr) {
 	if r, _, _ := dwmSetWindowAttribute.Call(h, 20, uintptr(unsafe.Pointer(&one)), 4); r != 0 {
 		dwmSetWindowAttribute.Call(h, 19, uintptr(unsafe.Pointer(&one)), 4)
 	}
+}
+
+var procGetDriveTypeW = syscall.NewLazyDLL("kernel32.dll").NewProc("GetDriveTypeW")
+
+// findExistingInstall sucht eine vorhandene Installation: zuerst den
+// "Apps & Features"-Eintrag (InstallLocation, wird von Setup und
+// Updater gepflegt), dann X:\BackUpUtility auf allen FESTEN Laufwerken
+// (GetDriveTypeW ohne I/O auf dem Inhalt — schnell und ohne Netz-
+// hänger), zuletzt die bekannten Programmordner. Gültig ist ein
+// Ordner nur mit update_info.json oder BackUpUtility.exe darin.
+func findExistingInstall() string {
+	valid := func(dir string) bool {
+		if dir == "" {
+			return false
+		}
+		if fi, err := os.Stat(filepath.Join(dir, "update_info.json")); err == nil && !fi.IsDir() {
+			return true
+		}
+		if fi, err := os.Stat(filepath.Join(dir, "BackUpUtility.exe")); err == nil && !fi.IsDir() {
+			return true
+		}
+		return false
+	}
+	if k, err := registry.OpenKey(registry.CURRENT_USER,
+		`Software\Microsoft\Windows\CurrentVersion\Uninstall\BackUpUtility`, registry.QUERY_VALUE); err == nil {
+		loc, _, _ := k.GetStringValue("InstallLocation")
+		k.Close()
+		if valid(loc) {
+			return filepath.Clean(loc)
+		}
+	}
+	for i := 0; i < 26; i++ {
+		letter := string(rune('A'+i)) + ":"
+		// GetDriveTypeW direkt aus kernel32 (fehlt in der gelieferten
+		// win-Version): prueft nur den Laufwerkstyp, ohne I/O auf dem
+		// Inhalt — schnell, auch bei Netzlaufwerken kein Haenger.
+		if dt, _, _ := procGetDriveTypeW.Call(uintptr(unsafe.Pointer(syscall.StringToUTF16Ptr(letter + `\`)))); dt != 3 { // 3 = DRIVE_FIXED
+			continue
+		}
+		d := letter + `\BackUpUtility`
+		if valid(d) {
+			return d
+		}
+	}
+	for _, env := range []string{"LOCALAPPDATA", "ProgramFiles", "ProgramFiles(x86)"} {
+		if base := os.Getenv(env); base != "" {
+			d := filepath.Join(base, "BackUpUtility")
+			if valid(d) {
+				return d
+			}
+		}
+	}
+	return ""
 }
