@@ -161,6 +161,47 @@ func subclassScrollViewWheel(sv *walk.ScrollView) {
 	_ = oldProc
 }
 
+// auditStyler: dunkle Liste mit Zeilenfarben je Befund-Schweregrad
+// (✓ grün, ⚠ amber, ✗/rot-Prefix rot, ℹ/Rest gedeckt).
+type auditStyler struct {
+	lb  *walk.ListBox
+	get func() []string
+}
+
+func (s auditStyler) ItemHeightDependsOnWidth() bool { return false }
+func (s auditStyler) DefaultItemHeight() int         { return 17 * int(s.lb.DPI()) / 96 }
+func (s auditStyler) ItemHeight(int, int) int        { return s.DefaultItemHeight() }
+func (s auditStyler) StyleItem(style *walk.ListItemStyle) {
+	brush, fg := logBrush, colLogTxt
+	if style.Index() == s.lb.CurrentIndex() {
+		brush, fg = selBrush, colSelTxt
+	}
+	canvas := style.Canvas()
+	if canvas == nil {
+		return
+	}
+	b := style.BoundsPixels()
+	canvas.FillRectanglePixels(brush, b)
+	text := ""
+	if s.get != nil {
+		if items := s.get(); style.Index() >= 0 && style.Index() < len(items) {
+			text = items[style.Index()]
+		}
+	}
+	switch {
+	case strings.HasPrefix(text, "⚠"):
+		fg = colAmber
+	case strings.HasPrefix(text, "✓"):
+		fg = colGreen
+	case strings.HasPrefix(text, "—"):
+		fg = colAccent
+	}
+	b.X += 6 * int(s.lb.DPI()) / 96
+	b.Width -= 12 * int(s.lb.DPI()) / 96
+	canvas.DrawTextPixels(text, style.Font, fg, b,
+		walk.TextLeft|walk.TextVCenter|walk.TextSingleLine)
+}
+
 func darkThemeScrollbarHWND(h win.HWND) {
 	name, _ := syscall.UTF16PtrFromString("DarkMode_CorrectedScrollbar")
 	setWindowThemeProc.Call(uintptr(h), 0, uintptr(unsafe.Pointer(name)))
@@ -283,7 +324,24 @@ func runGUI(hidden bool) {
 	// Natives walk-ScrollView: die Bibliothek rechnet Leistenbereich,
 	// Verschiebung, Rad und Daumen selbst — kein handgebauter Win32-
 	// Code mehr, der klemmen kann.
-	scrollBody, _ := walk.NewScrollView(mw)
+	// Zwei Reiter: Backup (bisherige Oberflaeche) + System-Check.
+	// Das Hauptfenster selbst bleibt unangetastet — die Reiterle ist
+	// ein normales Kind-Widget.
+	tabs, _ := walk.NewTabWidget(mw)
+	darkTheme(tabs)
+	tabs.SetBackground(bg)
+	pageBackup, _ := walk.NewTabPage()
+	pageBackup.SetTitle("💾  Backup")
+	pageBackup.SetBackground(bg)
+	{
+		pv := walk.NewVBoxLayout()
+		pv.SetMargins(walk.Margins{})
+		pv.SetSpacing(0)
+		pageBackup.SetLayout(pv)
+	}
+	tabs.Pages().Add(pageBackup)
+
+	scrollBody, _ := walk.NewScrollView(pageBackup)
 	scrollBody.SetScrollbars(false, true) // nur vertikale Leiste
 	scrollBody.SetBackground(bg)
 	scrollBody.AsContainerBase().SetBackground(bg)
@@ -328,8 +386,8 @@ func runGUI(hidden bool) {
 	// deren Rahmen/Titel liess sich nicht zuverlaessig abdunkeln.
 	// Composite = ContainerBase → leitet WM_DRAWITEM der Listen
 	// korrekt an die Kinder weiter (GroupBox tat das nicht).
-	newCard := func(title string) *walk.Composite {
-		card, _ := walk.NewComposite(scrollBody)
+	newCard := func(parent walk.Container, title string) *walk.Composite {
+		card, _ := walk.NewComposite(parent)
 		card.SetBackground(cardBrush)
 		v := walk.NewVBoxLayout()
 		v.SetMargins(walk.Margins{HNear: 14, VNear: 8, HFar: 14, VFar: 10})
@@ -376,7 +434,7 @@ func runGUI(hidden bool) {
 	// ---- 1: Quellen ----
 	// Karten sind Composites (ContainerBase) → die WM_DRAWITEM-
 	// Weiterleitung an die dunklen Listen funktioniert direkt.
-	g1 := newCard("1 · Zu sichernde Ordner & Dateien")
+	g1 := newCard(scrollBody, "1 · Zu sichernde Ordner & Dateien")
 	srcList, _ := walk.NewListBoxWithStyle(g1, win.LBS_OWNERDRAWFIXED)
 	srcList.SetItemStyler(darkListStyler{lb: srcList, get: func() []string { return srcItems }})
 	darkTheme(srcList)
@@ -391,7 +449,7 @@ func runGUI(hidden bool) {
 	// Keine ComboBox mehr: Windows liess sie auch mit DarkMode-Theme
 	// nicht zuverlaessig abdunkeln (WM_CTLCOLORLISTBOX-Problem).
 	// Stattdessen dieselbe dunkle Auswahlliste wie ueberall sonst.
-	g2 := newCard("2 · Externe Festplatte (Ziel)")
+	g2 := newCard(scrollBody, "2 · Externe Festplatte (Ziel)")
 	r2 := newRow(g2)
 	driveList, _ := walk.NewListBoxWithStyle(r2, win.LBS_OWNERDRAWFIXED)
 	driveList.SetItemStyler(darkListStyler{lb: driveList, get: func() []string { return driveDisplay }})
@@ -419,7 +477,7 @@ func runGUI(hidden bool) {
 	// Kein Text auf der CheckBox selbst: der wuerde vom Windows-Theme
 	// SCHWARZ gezeichnet (auf dunklem Grund unlesbar). Der Text sitzt
 	// stattdessen in farbigen Labels daneben.
-	g3 := newCard("3 · Automatik & Einstellungen")
+	g3 := newCard(scrollBody, "3 · Automatik & Einstellungen")
 	rChk1 := newRow(g3)
 	chkAuto, _ := walk.NewCheckBox(rChk1)
 	darkTheme(chkAuto)
@@ -507,13 +565,13 @@ func runGUI(hidden bool) {
 	ramLbl.SetVisible(false)
 
 	// ---- Verlauf ----
-	g4 := newCard("Verlauf")
+	g4 := newCard(scrollBody, "Verlauf")
 	histList, _ := walk.NewListBoxWithStyle(g4, win.LBS_OWNERDRAWFIXED)
 	histList.SetItemStyler(darkListStyler{lb: histList, get: func() []string { return histItems }})
 	darkTheme(histList)
 
 	// ---- Wiederherstellungspunkte ----
-	g5 := newCard("Wiederherstellungspunkte auf der Zielplatte")
+	g5 := newCard(scrollBody, "Wiederherstellungspunkte auf der Zielplatte")
 	r5 := newRow(g5)
 	rpList, _ := walk.NewListBoxWithStyle(r5, win.LBS_OWNERDRAWFIXED)
 	rpList.SetItemStyler(darkListStyler{lb: rpList, get: func() []string { return rpDisplay }})
@@ -521,7 +579,7 @@ func runGUI(hidden bool) {
 	btnOpenRp := push(r5, "📂 Im Explorer öffnen")
 
 	// ---- Protokoll ----
-	g6 := newCard("Protokoll (backup_log.txt)")
+	g6 := newCard(scrollBody, "Protokoll (backup_log.txt)")
 	logTE, _ := walk.NewTextEdit(g6)
 	logTE.SetReadOnly(true)
 	logTE.SetTextColor(colLogTxt)
@@ -939,6 +997,56 @@ func runGUI(hidden bool) {
 	autoMinLE.SetText(strconv.Itoa(core.GetConfig().AutoMinHours))
 	syncExcludes()
 	syncUI()
+
+	// ================== Reiter 2: System-Check ==================
+	pageCheck, _ := walk.NewTabPage()
+	pageCheck.SetTitle("🧠  System-Check")
+	pageCheck.SetBackground(bg)
+	tabs.Pages().Add(pageCheck)
+
+	checkScroll, _ := walk.NewScrollView(pageCheck)
+	checkScroll.SetScrollbars(false, true)
+	checkScroll.SetBackground(bg)
+	darkTheme(checkScroll)
+	darkThemeScrollbarHWND(checkScroll.Handle())
+	{
+		cv := walk.NewVBoxLayout()
+		cv.SetMargins(walk.Margins{HNear: 14, VNear: 10, HFar: 14, VFar: 12})
+		cv.SetSpacing(8)
+		checkScroll.SetLayout(cv)
+	}
+	checkScroll.SizeChanged().Attach(func() { syncScrollViewContent(checkScroll) })
+
+	checkHead := newCard(checkScroll, "🧠 System-Check — was dieser PC besser machen kann")
+	checkHint := newLabel(checkHead, "Nur was lesbar ist wird geprüft — jede Warnung nennt die konkrete Aktion.", colMuted)
+
+	checkBtnRow := newRow(checkScroll)
+	checkBtn := push(checkBtnRow, "⟳  Jetzt prüfen")
+
+	var auditRows []string
+	auditList, _ := walk.NewListBoxWithStyle(checkScroll, win.LBS_OWNERDRAWFIXED)
+	auditList.SetItemStyler(auditStyler{lb: auditList, get: func() []string { return auditRows }})
+	darkTheme(auditList)
+	auditList.SetMinMaxSize(walk.Size{Width: 0, Height: 120}, walk.Size{Width: 0, Height: 100000})
+	auditList.SetModel(auditRows)
+
+	refreshAudit := func() {
+		auditRows = nil
+		auditRows = append(auditRows, "—  Letzte Prüfung: "+time.Now().Format("02.01.2006 15:04:05")+" —")
+		for _, f := range core.RunAudit() {
+			auditRows = append(auditRows, core.RenderFinding(f, 105)...)
+		}
+		auditRows = append(auditRows, "—  Ende des Berichts —")
+		auditList.SetModel(auditRows)
+		checkHint.SetText(fmt.Sprintf("Prüfung abgeschlossen: %s", core.AuditSummary(auditRows)))
+		syncScrollViewContent(checkScroll)
+	}
+	checkBtn.Clicked().Attach(refreshAudit)
+	tabs.CurrentIndexChanged().Attach(func() {
+		if tabs.CurrentIndex() == 1 && len(auditRows) <= 1 {
+			refreshAudit()
+		}
+	})
 
 	// ---- Symbol (Fenster + Tray) ----
 	var ico *walk.Icon

@@ -30,6 +30,19 @@ type RAMEvent struct {
 	Rated int
 }
 
+// SMBIOS = aus der Firmware-Tabelle gelesene Systemdaten (keine
+// Adminrechte noetig). Alle Felder leer/0, wenn nicht lesbar.
+type SMBIOS struct {
+	BIOSVendor   string
+	BIOSVersion  string
+	BIOSDate     string // mm/dd/yyyy, wie vom Hersteller angegeben
+	BoardVendor  string
+	BoardProduct string
+	Chassis      string // "Desktop", "Laptop", ... (SMBIOS Typ 3)
+	Dimms        []DIMM
+	TotalRAMMB   int
+}
+
 func ramWatchPath() string { return filepath.Join(ExeDir(), "ram_watch.json") }
 
 func readRAMWatch() RAMWatchState {

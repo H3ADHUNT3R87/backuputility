@@ -8,7 +8,7 @@ import (
 	"backuputility/internal/core"
 )
 
-var version = "1.8.0"
+var version = "1.9.0"
 
 func main() {
 	showVersion := flag.Bool("version", false, "Version anzeigen")
@@ -16,7 +16,38 @@ func main() {
 	autostartFlag := flag.String("autostart", "", "on|off|status - Autostart mit Windows")
 	watch := flag.Bool("watch", false, "Ueberwachung starten (Strg+C beendet)")
 	ram := flag.Bool("ram", false, "RAM-Takte anzeigen (SMBIOS)")
+	audit := flag.Bool("audit", false, "System-Check: personalisierte Empfehlungen anzeigen")
 	flag.Parse()
+
+	if *audit {
+		fmt.Println("========== System-Check ==========")
+		warn := 0
+		for _, f := range core.RunAudit() {
+			switch f.Sev {
+			case "warn":
+				fmt.Print("⚠ ")
+				warn++
+			case "ok":
+				fmt.Print("✓ ")
+			default:
+				fmt.Print("ℹ ")
+			}
+			fmt.Println(f.Title)
+			if f.Detail != "" {
+				fmt.Println("   " + f.Detail)
+			}
+			if f.Action != "" {
+				fmt.Println("   → " + f.Action)
+			}
+			fmt.Println()
+		}
+		if warn > 0 {
+			fmt.Printf("==== Ende: %d Verbesserung(en) gefunden ====\n", warn)
+		} else {
+			fmt.Println("==== Ende: keine dringenden Probleme ====")
+		}
+		return
+	}
 
 	if *ram {
 		dimms := core.RAMDimms()
