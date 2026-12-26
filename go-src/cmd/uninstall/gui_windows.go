@@ -17,6 +17,7 @@ package main
 
 import (
 	"encoding/json"
+	"fmt"
 	"io"
 	"os"
 	"os/exec"
@@ -56,6 +57,25 @@ var userDataFiles = map[string]bool{
 }
 
 func main() {
+	// Panik-Netz: sollte beim Start etwas schiefgehen, zeigen wir die
+	// Fehlermeldung in einem nativen Fenster und schreiben eine Logdatei
+	// — statt unsichtbar zu sterben (klassisches GUI-EXE-Problem).
+	defer func() {
+		if r := recover(); r != nil {
+			msg := "BackUp Utility Deinstallation — Startfehler:\n" + fmt.Sprint(r) +
+				"\n\nDetails stehen in:\n" + filepath.Join(os.TempDir(), "BackUpUtility_uninstall_error.txt")
+			if f, err := os.Create(filepath.Join(os.TempDir(), "BackUpUtility_uninstall_error.txt")); err == nil {
+				fmt.Fprintf(f, "%v\n", r)
+				f.Close()
+			}
+			MessageBoxUser32(0, msg, "BackUp Utility — Fehler")
+			os.Exit(1)
+		}
+	}()
+	run()
+}
+
+func run() {
 	// Helper-Modus (aus %TEMP% gestartet: raeumt den Programmordner
 	// weg, nachdem sich das GUI-EXE beendet hat, und loescht sich
 	// selbst zuletzt).
@@ -250,6 +270,9 @@ func main() {
 		}()
 	})
 
+	// WICHTIG: Run() zeigt das Fenster in dieser walk-Version NICHT
+	// selbst an — ohne Show() läuft der Prozess unsichtbar weiter.
+	mw.Show()
 	mw.Run()
 }
 
@@ -296,4 +319,15 @@ func darkTitlebar(h uintptr) {
 	if r, _, _ := dwmSetWindowAttribute.Call(h, 20, uintptr(unsafe.Pointer(&one)), 4); r != 0 {
 		dwmSetWindowAttribute.Call(h, 19, uintptr(unsafe.Pointer(&one)), 4)
 	}
+}
+
+var procMessageBoxW = syscall.NewLazyDLL("user32.dll").NewProc("MessageBoxW")
+
+// MessageBoxUser32 zeigt eine native Meldung unabhängig von walk —
+// für den Fehlerfall, wenn walk selbst nicht mehr funktioniert.
+func MessageBoxUser32(hwnd uintptr, text, title string) uintptr {
+	tp, _ := syscall.UTF16PtrFromString(text)
+	ti, _ := syscall.UTF16PtrFromString(title)
+	r, _, _ := procMessageBoxW.Call(hwnd, uintptr(unsafe.Pointer(tp)), uintptr(unsafe.Pointer(ti)), 0)
+	return r
 }
