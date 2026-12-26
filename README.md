@@ -1,4 +1,4 @@
-# 🛡️ BackUp Utility — Backup-Programm für Windows (v1.9.0)
+# 🛡️ BackUp Utility — Backup-Programm für Windows (v1.10.0)
 
 Ein eigenes Backup-Programm nach dem Vorbild von Veeam: **Sobald die vorher ausgewählte externe Festplatte angesteckt wird, startet automatisch ein Backup der vorher festgelegten Ordner/Dateien.**
 
@@ -25,7 +25,7 @@ Spätere Updates laufen wie gehabt über die `BackUpUtilityUpdate.exe` (ZIP in d
 
 | Datei/Ordner | Zweck |
 |---|---|
-| **[BackUpUtilitySetup.exe](https://github.com/H3ADHUNT3R87/backuputility/releases/latest/download/BackUpUtilitySetup.exe)** (Installer) · **[BackUpUtility_v1.9.0_Windows.zip](https://github.com/H3ADHUNT3R87/backuputility/releases/latest)** (Paket, nur über Releases) | ⭐ **Das fertige Paket für Windows** — entpacken, EXE starten, fertig |
+| **[BackUpUtilitySetup.exe](https://github.com/H3ADHUNT3R87/backuputility/releases/latest/download/BackUpUtilitySetup.exe)** (Installer) · **[BackUpUtility_v1.10.0_Windows.zip](https://github.com/H3ADHUNT3R87/backuputility/releases/latest)** (Paket, nur über Releases) | ⭐ **Das fertige Paket für Windows** — entpacken, EXE starten, fertig |
 | `BackUpUtility/BackUpUtility.exe` | Das Programm (Fenster + Hintergrund-Agent in einer EXE) |
 | `BackUpUtility/BackUpUtilityKonsole.exe` | Konsole-Befehle für Profis (`-backupnow`, `-watch`, `-autostart`) |
 | `BackUpUtility/BackUpUtilityUpdate.exe` | Der Updater — spielt neue Versionen per Doppelklick ein |
@@ -96,6 +96,10 @@ Windows zeichnet BIOS-Rückfälle des RAM-Takts (XMP/EXPO → JEDEC-Standard, z.
 ## 🩺 System-Check-Reiter (neu ab v1.9.0)
 
 Neuer Reiter neben „Backup": das Programm erzeugt aus den Daten **dieses PCs** personalisierte Verbesserungsempfehlungen — nur was es wirklich ohne Adminrechte auslesen kann (SMBIOS: RAM-Takte/BIOS/Board, Platten: Format/Art/Freiraum, Backup-Einstellungen, Autostart, Energieplan). Jede Warnung (⚠) kommt mit konkreter Aktion, Optimales wird mit ✓ bestätigt. Immer auch per Konsole: `BackUpUtilityKonsole.exe -audit`
+
+## 🛡️ Erweiterter System-Check (ab v1.10.0)
+
+**Ohne Admin:** WHEA-Hardwarefehler und unsaubere Abschaltungen der letzten 30 Tage (korrelierbar mit RAM-Fallbacks!), Systemlaufzeit, ausstehender Neustart. **Als Administrator gestartet zusätzlich:** SMART-Gesundheit jeder Platte (reallokierte/wartende/unkorrigierbare Sektoren — erkennbar, BEVOR die Platte ausfällt), Temperatur, Ruhezustands-Blocker. Der Bericht zeigt automatisch, welcher Modus aktiv ist.
 
 ## 🛠 Nützliche Befehle (BackUpUtilityKonsole.exe)
 

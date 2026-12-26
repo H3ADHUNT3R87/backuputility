@@ -8,9 +8,11 @@ import (
 // SysInfo = Plattformdaten fuer den System-Check. Null-Felder heissen
 // "nicht lesbar" und erzeugen keine Empfehlung.
 type SysInfoData struct {
-	CPUName   string
-	OSVersion string // z. B. "Windows 11 23H2 (Build 22631)"
-	PowerPlan string // Name des aktiven Energieplans
+	CPUName       string
+	OSVersion     string // z. B. "Windows 11 23H2 (Build 22631)"
+	PowerPlan     string // Name des aktiven Energieplans
+	UptimeMin     int64  // Systemlaufzeit
+	PendingReboot bool   // ausstehender Neustart
 }
 
 // Finding = eine Zeile des System-Checks.
@@ -56,6 +58,35 @@ func RunAudit() []Finding {
 		add("info", fmt.Sprintf("BIOS: %s v%s (%s)", sb.BIOSVendor, sb.BIOSVersion, sb.BIOSDate),
 			"Bei wiederholten RAM-Rueckfaellen lohnt ein Blick auf die Board-Website: BIOS-Updates verbessern das Speicher-Training deutlich.",
 			"")
+	}
+
+	// ---- Systemzustand (ohne Admin lesbar) ----
+	if si.UptimeMin > 0 {
+		add("info", fmt.Sprintf("Systemlaufzeit: %d Tage %d Stunden", si.UptimeMin/1440, (si.UptimeMin%1440)/60), "", "")
+	}
+	if si.PendingReboot {
+		add("info",
+			"Ausstehender Neustart (Windows-Update)",
+			"Ein Neustart steht aus — Treiber-/Firmware-Updates (auch BIOS-Fixes) werden erst danach wirksam.",
+			"Zeitnah neu starten.")
+	}
+
+	// ---- Hardware-Ereignisse (30 Tage, Systemprotokoll) ----
+	if ev := HardwareEvents30d(); ev.WHEA > 0 || ev.Dirty > 0 {
+		if ev.WHEA > 0 {
+			add("warn",
+				fmt.Sprintf("%d Hardware-Fehlermeldung(en) (WHEA) in 30 Tagen (zuletzt %s)", ev.WHEA, ev.WHEALast),
+				"WHEA-Einträge sind vom Prozessor gemeldete Hardwarefehler (CPU/RAM/PCIe). Einzelne korrigierte Einträge sind meist harmlos — Häufung zusammen mit RAM-Rückfällen deutet auf instabile Übertaktung (zu wenig Spannung für XMP/EXPO).",
+				"Zeitpunkte mit RAM-Fallbacks in diesem Programm vergleichen; bei Häufung XMP-Spannungen erhöhen oder Takt leicht senken.")
+		}
+		if ev.Dirty > 0 {
+			add("info",
+				fmt.Sprintf("%d unsaubere Abschaltung(en) in 30 Tagen (zuletzt %s)", ev.Dirty, ev.DirtyLast),
+				"Abstürze oder Stromverluste führen beim nächsten Start zu einem neuen Speicher-Training — eine der häufigsten Ursachen dafür, dass XMP/EXPO auf den JEDEC-Standard zurückfällt.",
+				"Falls das mit dem RAM-Rückfall zusammenhängt: Ursache suchen (Netzteil/Treiber) — bei jedem Crash kann das Profil erneut weg sein.")
+		}
+	} else {
+		add("ok", "Keine Hardware-Fehlermeldungen (WHEA) oder unsauberen Abschaltungen in 30 Tagen", "", "")
 	}
 
 	// ---- RAM-Takt (XMP/EXPO) ----
@@ -163,6 +194,68 @@ func RunAudit() []Finding {
 				}
 			}
 		}
+	}
+
+	// ---- Erweiterte Pruefung (nur mit Admin-Rechten) ----
+	if IsElevated() {
+		add("ok", "Erweiterter Modus: Programm läuft mit Admin-Rechten — SMART und Temperatur geprüft", "", "")
+		if sds := SMARTDrives(); len(sds) > 0 {
+			for _, sd := range sds {
+				name := sd.Model
+				if name == "" {
+					name = "Physikplatte"
+				}
+				if sd.Letters != "" {
+					name += fmt.Sprintf(" [%s]", sd.Letters)
+				}
+				switch {
+				case sd.Pending > 0 || sd.Uncorr > 0:
+					add("warn",
+						fmt.Sprintf("%s: %d wartende / %d unkorrigierbare Sektoren", name, sd.Pending, sd.Uncorr),
+						"Defekte Sektoren kündigen Datenträger-Ausfälle an — SMART-Temperaturen und Zähler beobachten, Backup-Ziel im Auge behalten.",
+						"WICHTIG: Sicherung dieser Platte jetzt prüfen; bei Steigen der Werte Platte ersetzen.")
+				case sd.Realloc > 100:
+					add("warn",
+						fmt.Sprintf("%s: %d reallokierte Sektoren", name, sd.Realloc),
+						"Viele reallokierte Sektoren = Platte arbeitet am Reservebereich; noch i. O., aber Trend beobachten.",
+						"Wert in 4 Wochen erneut vergleichen (System-Check).")
+				case sd.Realloc > 0:
+					add("info",
+						fmt.Sprintf("%s: %d reallokierte Sektoren (gering)", name, sd.Realloc),
+						"Einzelne Reserve-Sektoren sind normal; nur ein steigender Wert ist kritisch.", "")
+				default:
+					add("ok", fmt.Sprintf("%s: SMART einwandfrei (0 defekte Sektoren)", name), "", "")
+				}
+				if sd.TempC >= 60 {
+					add("warn",
+						fmt.Sprintf("%s: %d °C — warm", name, sd.TempC),
+						"Dauerhaft über 60 °C verkürzt die Lebensdauer und kann Drosselung verursachen.",
+						"Lüftung prüfen, für Luftfluss im Gehäuse sorgen.")
+				}
+			}
+		}
+		if t := ThermalC(); t > 0 {
+			if t >= 80 {
+				add("warn",
+					fmt.Sprintf("System-Temperaturzone: %d °C", t),
+					"Hohe Temperatur = Drosselung und Stabilitätsprobleme möglich.", "Kühlung prüfen.")
+			} else if t >= 60 {
+				add("info", fmt.Sprintf("System-Temperaturzone: %d °C (warm, aber i. O.)", t), "", "")
+			} else {
+				add("ok", fmt.Sprintf("System-Temperatur: %d °C", t), "", "")
+			}
+		}
+		if b := SleepBlockers(); b != "" {
+			add("info",
+				"Ruhezustand wird blockiert von: "+b,
+				"Solange blockiert wird, geht der PC nicht in den Standby — relevante Prozesse laufen weiter.",
+				"Wenn das nicht gewünscht ist: Blockierende Programme schließen.")
+		}
+	} else {
+		add("info",
+			"Erweiterte Prüfung (SMART, Temperaturen) möglich",
+			"Das Programm läuft gerade ohne Admin-Rechte. Als Administrator gestartet prüft der System-Check zusätzlich: SMART-Gesundheit jeder Platte (defekte Sektoren — erkennbar BEVOR die Platte ausfällt!), Temperaturen und Ruhezustands-Blocker.",
+			"Programm einmal über Rechtsklick → „Als Administrator ausführen“ starten (nur für den System-Check nötig).")
 	}
 
 	// ---- Ziel-Frage ganz unten ----

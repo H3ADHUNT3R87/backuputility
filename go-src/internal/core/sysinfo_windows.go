@@ -36,6 +36,20 @@ func SysInfo() SysInfoData {
 		k.Close()
 	}
 
+	if h, _, _ := procGetTickCount64.Call(); h > 0 {
+		si.UptimeMin = int64(h / 60000000000)
+	}
+	for _, key := range []string{
+		`SOFTWARE\Microsoft\Windows\CurrentVersion\Component Based Servicing\RebootPending`,
+		`SOFTWARE\Microsoft\Windows\CurrentVersion\WindowsUpdate\Auto Update\RebootRequired`,
+	} {
+		if k, err := registry.OpenKey(registry.LOCAL_MACHINE, key, registry.QUERY_VALUE); err == nil {
+			k.Close()
+			si.PendingReboot = true
+			break
+		}
+	}
+
 	if out, err := exec.Command("powercfg", "/getactivescheme").Output(); err == nil {
 		if idx := strings.Index(string(out), " ("); idx >= 0 {
 			si.PowerPlan = strings.TrimSpace(string(out)[idx+2:])
