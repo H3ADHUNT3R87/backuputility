@@ -8,14 +8,32 @@ import (
 	"backuputility/internal/core"
 )
 
-var version = "1.7.12"
+var version = "1.8.0"
 
 func main() {
 	showVersion := flag.Bool("version", false, "Version anzeigen")
 	backupNow := flag.Bool("backupnow", false, "Sofort ein Backup starten und beenden")
 	autostartFlag := flag.String("autostart", "", "on|off|status - Autostart mit Windows")
 	watch := flag.Bool("watch", false, "Ueberwachung starten (Strg+C beendet)")
+	ram := flag.Bool("ram", false, "RAM-Takte anzeigen (SMBIOS)")
 	flag.Parse()
+
+	if *ram {
+		dimms := core.RAMDimms()
+		if len(dimms) == 0 {
+			fmt.Println("Keine Speicherdaten verfügbar (nur Windows mit SMBIOS >= 2.8).")
+			return
+		}
+		fmt.Println("RAM-Riegel (SMBIOS Typ 17):")
+		for _, d := range dimms {
+			suffix := ""
+			if d.RatedMTs > 0 && d.ConfiguredMTs > 0 && d.ConfiguredMTs < d.RatedMTs-50 {
+				suffix = "  ⚠ Fallback! (XMP/EXPO im BIOS aktivieren?)"
+			}
+			fmt.Printf("  %-18s maximal %4d MT/s — läuft mit %4d MT/s%s\n", d.Locator, d.RatedMTs, d.ConfiguredMTs, suffix)
+		}
+		return
+	}
 
 	if *showVersion {
 		fmt.Printf("BackUp Utility Konsole v%s\n", version)

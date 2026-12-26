@@ -1,4 +1,4 @@
-# 🛡️ BackUp Utility — Backup-Programm für Windows (v1.7.12)
+# 🛡️ BackUp Utility — Backup-Programm für Windows (v1.8.0)
 
 Ein eigenes Backup-Programm nach dem Vorbild von Veeam: **Sobald die vorher ausgewählte externe Festplatte angesteckt wird, startet automatisch ein Backup der vorher festgelegten Ordner/Dateien.**
 
@@ -25,7 +25,7 @@ Spätere Updates laufen wie gehabt über die `BackUpUtilityUpdate.exe` (ZIP in d
 
 | Datei/Ordner | Zweck |
 |---|---|
-| **[BackUpUtilitySetup.exe](https://github.com/H3ADHUNT3R87/backuputility/releases/latest/download/BackUpUtilitySetup.exe)** (Installer) · **[BackUpUtility_v1.7.12_Windows.zip](https://github.com/H3ADHUNT3R87/backuputility/releases/latest)** (Paket, nur über Releases) | ⭐ **Das fertige Paket für Windows** — entpacken, EXE starten, fertig |
+| **[BackUpUtilitySetup.exe](https://github.com/H3ADHUNT3R87/backuputility/releases/latest/download/BackUpUtilitySetup.exe)** (Installer) · **[BackUpUtility_v1.8.0_Windows.zip](https://github.com/H3ADHUNT3R87/backuputility/releases/latest)** (Paket, nur über Releases) | ⭐ **Das fertige Paket für Windows** — entpacken, EXE starten, fertig |
 | `BackUpUtility/BackUpUtility.exe` | Das Programm (Fenster + Hintergrund-Agent in einer EXE) |
 | `BackUpUtility/BackUpUtilityKonsole.exe` | Konsole-Befehle für Profis (`-backupnow`, `-watch`, `-autostart`) |
 | `BackUpUtility/BackUpUtilityUpdate.exe` | Der Updater — spielt neue Versionen per Doppelklick ein |
@@ -88,6 +88,10 @@ Fortsan gilt: Platte anstecken → Backup läuft automatisch. Danach Platte abst
 Der Updater findet die ZIP selbst, prüft die Version (aus `update_info.json` in der ZIP oder aus dem Dateinamen), entpackt sie, sichert die alten Dateien kurz als `.bak`, ersetzt sie (deine `config.json` bleibt erhalten!), entfernt die `.bak`-Sicherungen nach erfolgreichem Update automatisch und startet das Programm neu, falls es lief. Die ZIP wandert danach in `update_erledigt/` und kann gelöscht werden.
 
 Alternativ weiterhin: Ordner `update` mit entpackten Dateien + `update_info.json` (Formatvorlage im Paket) oder Online-Modus per `-url https://…/`. Mit `-check` prüft der Updater nur.
+
+## 🧠 System-Wächter: RAM-Fallback erkennen (neu ab v1.8.0)
+
+Windows zeichnet BIOS-Rückfälle des RAM-Takts (XMP/EXPO → JEDEC-Standard, z. B. 6000 → 4800 MT/s nach Bios-Reset) **nicht** im Event-Log auf. Der System-Wächter beobachtet deshalb den aktuell konfigurierten Takt (SMBIOS, ohne Adminrechte) und meldet einen Rückschritt sofort: **Warnzeile im Fenster + Tray-Hinweis + Eintrag im Protokoll**. Läuft der Takt wieder auf Profil, gibt es eine „aktiv“-Anzeige. Kurzcheck per Konsole: `BackUpUtilityKonsole.exe -ram`
 
 ## 🛠 Nützliche Befehle (BackUpUtilityKonsole.exe)
 

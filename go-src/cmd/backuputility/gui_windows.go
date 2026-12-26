@@ -503,6 +503,8 @@ func runGUI(hidden bool) {
 	pb.SetInvalidatesOnResize(true)
 	curLbl := newLabel(scrollBody, "", colMuted)
 	lastLbl := newLabel(scrollBody, "Noch keine Sicherung durchgeführt.", colMuted)
+	ramLbl := newLabel(scrollBody, "", colMuted)
+	ramLbl.SetVisible(false)
 
 	// ---- Verlauf ----
 	g4 := newCard("Verlauf")
@@ -688,6 +690,30 @@ func runGUI(hidden bool) {
 				r.Date, r.Copied, r.Skipped, r.Errors, r.Result))
 		}
 
+		// System-Wächter: RAM-Takt prüfen (XMP/EXPO-Fallback-Erkennung).
+		// Windows loggt BIOS-Fallbacks nicht — der Wächter erkennt sie
+		// durch Vergleich mit dem letzten Stand (ram_watch.json).
+		ramEv := core.RAMWatchCheck()
+		if ramEv.Cur > 0 {
+			if ramEv.Rated > 0 && ramEv.Cur < ramEv.Rated-50 {
+				ramLbl.SetTextColor(colAmber)
+				ramLbl.SetText(fmt.Sprintf("⚠ RAM läuft mit %d MT/s statt %d MT/s — XMP/EXPO im BIOS wieder aktivieren?", ramEv.Cur, ramEv.Rated))
+			} else {
+				ramLbl.SetTextColor(colMuted)
+				ramLbl.SetText(fmt.Sprintf("✓ RAM läuft mit %d MT/s", ramEv.Cur))
+			}
+			ramLbl.SetVisible(true)
+		} else {
+			ramLbl.SetVisible(false)
+		}
+		if ramEv.Kind == "fallback" {
+			core.LogLine("System-Waechter: RAM-Fallback erkannt: %d -> %d MT/s (XMP/EXPO im BIOS pruefen)", ramEv.Prev, ramEv.Cur)
+			if trayOK {
+				tray.ShowInfo("RAM-Fallback erkannt", fmt.Sprintf("RAM-Takt gefallen: %d → %d MT/s.\nXMP/EXPO im BIOS wieder aktivieren!", ramEv.Prev, ramEv.Cur))
+			}
+		} else if ramEv.Kind == "raise" {
+			core.LogLine("System-Waechter: RAM-Takt erhöht: %d -> %d MT/s", ramEv.Prev, ramEv.Cur)
+		}
 		syncScrollViewContent(scrollBody)
 	}
 
