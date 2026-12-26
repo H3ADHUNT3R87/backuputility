@@ -33,7 +33,7 @@ import (
 	"time"
 )
 
-var updaterVersion = "1.10.0"
+var updaterVersion = "1.11.0"
 
 type UpdateInfo struct {
 	Version string   `json:"version"`
@@ -340,6 +340,7 @@ func main() {
 		}
 		wasRunning := processRunning("BackUpUtility.exe") || processRunning("BackUpUtilityKonsole.exe")
 		applyUpdate(dir, info.Files, srcs, "")
+		writeUninstallKey(dir, info.Version)
 		restartIfRunning(wasRunning, appExe, dir)
 		finish("🎉 Update auf v%s abgeschlossen!\nDie Sicherungsdateien (.bak) wurden entfernt.", info.Version)
 	}
@@ -413,6 +414,7 @@ func main() {
 
 		wasRunning := processRunning("BackUpUtility.exe") || processRunning("BackUpUtilityKonsole.exe")
 		applyUpdate(dir, names, srcs, best.path)
+		writeUninstallKey(dir, best.info.Version)
 
 		// Programm neu starten, falls es lief
 		restartIfRunning(wasRunning, appExe, dir)
@@ -453,6 +455,7 @@ func main() {
 	}
 	wasRunning := processRunning("BackUpUtility.exe") || processRunning("BackUpUtilityKonsole.exe")
 	applyUpdate(dir, names, srcs, "")
+	writeUninstallKey(dir, info.Version)
 	restartIfRunning(wasRunning, appExe, dir)
 	finish("🎉 Update auf v%s abgeschlossen!\nDie alte Version liegt noch als .bak im Ordner.", info.Version)
 }

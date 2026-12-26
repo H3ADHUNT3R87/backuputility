@@ -266,6 +266,23 @@ func main() {
 					k.SetStringValue("BackUpUtility", filepath.Join(dest, "BackUpUtility.exe")+" -hidden")
 				}
 			}
+
+			// Eintrag unter Windows-Einstellungen -> Apps -> Installierte Apps
+			// (damit es dort eine "Deinstallieren"-Aktion gibt, die auf
+			// BackUpUtilityUninstall.exe im Programmordner zeigt).
+			if k, _, err := registry.CreateKey(registry.CURRENT_USER,
+				`Software\Microsoft\Windows\CurrentVersion\Uninstall\BackUpUtility`, registry.SET_VALUE); err == nil {
+				k.SetStringValue("DisplayName", "BackUp Utility")
+				k.SetStringValue("DisplayVersion", ver)
+				k.SetStringValue("Publisher", "BackUp Utility")
+				k.SetStringValue("InstallLocation", dest)
+				k.SetStringValue("DisplayIcon", filepath.Join(dest, "BackUpUtility.exe")+",0")
+				k.SetStringValue("UninstallString", "\""+filepath.Join(dest, "BackUpUtilityUninstall.exe")+"\"")
+				k.SetDWordValue("NoModify", 1)
+				k.SetDWordValue("NoRepair", 1)
+				k.SetDWordValue("EstimatedSize", 28000)
+				k.Close()
+			}
 			setPct(1)
 			exe := filepath.Join(dest, "BackUpUtility.exe")
 			was := InstalledVersion(dest)

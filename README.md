@@ -1,4 +1,4 @@
-# 🛡️ BackUp Utility — Backup-Programm für Windows (v1.10.0)
+# 🛡️ BackUp Utility — Backup-Programm für Windows (v1.11.0)
 
 Ein eigenes Backup-Programm nach dem Vorbild von Veeam: **Sobald die vorher ausgewählte externe Festplatte angesteckt wird, startet automatisch ein Backup der vorher festgelegten Ordner/Dateien.**
 
@@ -25,7 +25,7 @@ Spätere Updates laufen wie gehabt über die `BackUpUtilityUpdate.exe` (ZIP in d
 
 | Datei/Ordner | Zweck |
 |---|---|
-| **[BackUpUtilitySetup.exe](https://github.com/H3ADHUNT3R87/backuputility/releases/latest/download/BackUpUtilitySetup.exe)** (Installer) · **[BackUpUtility_v1.10.0_Windows.zip](https://github.com/H3ADHUNT3R87/backuputility/releases/latest)** (Paket, nur über Releases) | ⭐ **Das fertige Paket für Windows** — entpacken, EXE starten, fertig |
+| **[BackUpUtilitySetup.exe](https://github.com/H3ADHUNT3R87/backuputility/releases/latest/download/BackUpUtilitySetup.exe)** (Installer) · **[BackUpUtility_v1.11.0_Windows.zip](https://github.com/H3ADHUNT3R87/backuputility/releases/latest)** (Paket, nur über Releases) | ⭐ **Das fertige Paket für Windows** — entpacken, EXE starten, fertig |
 | `BackUpUtility/BackUpUtility.exe` | Das Programm (Fenster + Hintergrund-Agent in einer EXE) |
 | `BackUpUtility/BackUpUtilityKonsole.exe` | Konsole-Befehle für Profis (`-backupnow`, `-watch`, `-autostart`) |
 | `BackUpUtility/BackUpUtilityUpdate.exe` | Der Updater — spielt neue Versionen per Doppelklick ein |
@@ -100,6 +100,10 @@ Neuer Reiter neben „Backup": das Programm erzeugt aus den Daten **dieses PCs**
 ## 🛡️ Erweiterter System-Check (ab v1.10.0)
 
 **Ohne Admin:** WHEA-Hardwarefehler und unsaubere Abschaltungen der letzten 30 Tage (korrelierbar mit RAM-Fallbacks!), Systemlaufzeit, ausstehender Neustart. **Als Administrator gestartet zusätzlich:** SMART-Gesundheit jeder Platte (reallokierte/wartende/unkorrigierbare Sektoren — erkennbar, BEVOR die Platte ausfällt), Temperatur, Ruhezustands-Blocker. Der Bericht zeigt automatisch, welcher Modus aktiv ist.
+
+## 🗑 Deinstallation (ab v1.11.0)
+
+Im Programmordner liegt **BackUpUtilityUninstall.exe** — Doppelklick genügt. Es beendet laufende Programmteile, entfernt Autostart und den Eintrag unter „Apps & Features" und räumt den Programmordner auf. **Standardmäßig bleiben deine Einstellungen (config.json) und die Wiederherstellungspunkte auf der Zielplatte erhalten** (Haken im Dialog). Alternativ: *Windows-Einstellungen → Apps → Installierte Apps → „BackUp Utility" → Deinstallieren*.
 
 ## 🛠 Nützliche Befehle (BackUpUtilityKonsole.exe)
 
