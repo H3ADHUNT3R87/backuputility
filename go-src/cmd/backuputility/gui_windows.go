@@ -8,6 +8,7 @@ import (
 	"fmt"
 	"image/png"
 	"os"
+	"os/exec"
 	"path/filepath"
 	"runtime"
 	"sort"
@@ -1245,6 +1246,20 @@ func runGUI(hidden bool) {
 		tray.ShowInfo("BackUp Utility läuft",
 			"Die Überwachung läuft unsichtbar im Hintergrund.\nPlatte anstecken → Backup startet automatisch.")
 		core.LogLine("Gestartet im Hintergrund-Modus (Tray).")
+		// Automatik-Update: den Updater kopflos auf GitHub-Neuheit prüfen
+		// lassen (erst nach kurzer Frist, damit der Tray komplett oben
+		// ist; findet er eine neue Version, beendet er dieses Programm
+		// selbst, spielt ein und startet es unsichtbar neu).
+		go func() {
+			time.Sleep(6 * time.Second)
+			upd := filepath.Join(core.ExeDir(), "BackUpUtilityUpdate.exe")
+			if _, err := os.Stat(upd); err != nil {
+				return
+			}
+			cmd := exec.Command(upd, "-auto", "-hidden", "-nopause")
+			cmd.SysProcAttr = &syscall.SysProcAttr{CreationFlags: 0x08000000} // CREATE_NO_WINDOW
+			cmd.Start()
+		}()
 	} else {
 		mw.Show()
 	}

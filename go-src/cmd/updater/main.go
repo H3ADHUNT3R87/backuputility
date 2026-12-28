@@ -33,7 +33,7 @@ import (
 	"time"
 )
 
-var updaterVersion = "1.13.4"
+var updaterVersion = "1.14.0"
 
 type UpdateInfo struct {
 	Version string   `json:"version"`
@@ -265,8 +265,11 @@ func main() {
 	urlFlag := flag.String("url", "", "Basis-URL eines Update-Servers (z. B. https://example.org/updates/)")
 	checkOnly := flag.Bool("check", false, "Nur pruefen, nichts ersetzen")
 	noPauseFlag := flag.Bool("nopause", false, "Am Ende nicht auf Enter warten")
+	auto := flag.Bool("auto", false, "Automatik: GitHub-Release pruefen, bei neuem Stand ZIP laden und einspielen (kopflos)")
+	hiddenFlag := flag.Bool("hidden", false, "Neustart unsichtbar im Tray (nur relevant bei -auto)")
 	flag.Parse()
-	noPause = *noPauseFlag
+	// -auto laeuft kopflos (unsichtbar gestartet): nie auf Enter warten.
+	noPause = *noPauseFlag || *auto
 
 	exe, err := os.Executable()
 	if err != nil {
@@ -301,6 +304,15 @@ func main() {
 
 	current := currentVersion(appExe)
 	fmt.Printf("Installiert:  v%s\n", current)
+
+	// ---------- 0) Auto-Modus (unsichtbar beim Programmstart) ----------
+	// Fragt die GitHub-API ab, ob es eine neuere Release gibt. Bei Ja:
+	// Release-ZIP in den Programmordner laden und in den normalen
+	// ZIP-Modus durchfallen lassen (der kennt Entpacken, Einspielen,
+	// Apps-Eintrag und Neustart bereits). Bei Nein/Fehler: still enden.
+	if *auto {
+		autoFetchLatestZip(dir, current)
+	}
 
 	// ---------- 1) Online-Modus ----------
 	if *urlFlag != "" {
@@ -341,7 +353,7 @@ func main() {
 		wasRunning := closeAppForUpdate()
 		applyUpdate(dir, info.Files, srcs, "")
 		writeUninstallKey(dir, info.Version)
-		restartIfRunning(wasRunning, appExe, dir)
+		restartIfRunning(wasRunning, appExe, dir, *hiddenFlag)
 		finish("🎉 Update auf v%s abgeschlossen!\nDie Sicherungsdateien (.bak) wurden entfernt.", info.Version)
 	}
 
@@ -417,7 +429,7 @@ func main() {
 		writeUninstallKey(dir, best.info.Version)
 
 		// Programm neu starten, falls es lief
-		restartIfRunning(wasRunning, appExe, dir)
+		restartIfRunning(wasRunning, appExe, dir, *hiddenFlag)
 		finish("🎉 Update auf v%s abgeschlossen!\nSicherungen (.bak) entfernt, die ZIP liegt in update_erledigt/.",
 			best.info.Version)
 	}
@@ -456,7 +468,7 @@ func main() {
 	wasRunning := closeAppForUpdate()
 	applyUpdate(dir, names, srcs, "")
 	writeUninstallKey(dir, info.Version)
-	restartIfRunning(wasRunning, appExe, dir)
+	restartIfRunning(wasRunning, appExe, dir, *hiddenFlag)
 	finish("🎉 Update auf v%s abgeschlossen!\nDie alte Version liegt noch als .bak im Ordner.", info.Version)
 }
 
@@ -562,7 +574,7 @@ func closeAppForUpdate() bool {
 	return was
 }
 
-func restartIfRunning(wasRunning bool, appExe, dir string) {
+func restartIfRunning(wasRunning bool, appExe, dir string, startHidden bool) {
 	if !wasRunning {
 		return
 	}
@@ -571,8 +583,69 @@ func restartIfRunning(wasRunning bool, appExe, dir string) {
 		exec.Command("taskkill", "/IM", "BackUpUtility.exe", "/F").Run()
 		exec.Command("taskkill", "/IM", "BackUpUtilityKonsole.exe", "/F").Run()
 		time.Sleep(500 * time.Millisecond)
-		if err := exec.Command(appExe).Start(); err != nil {
+		args := []string{appExe}
+		if startHidden {
+			args = append(args, "-hidden")
+		}
+		if err := exec.Command(args[0], args[1:]...).Start(); err != nil {
 			fmt.Println("Hinweis: Neustart fehlgeschlagen:", err)
 		}
 	}
 }
+
+// autoFetchLatestZip prueft die neueste GitHub-Release (anonym) und
+// laedt bei einer neueren Version deren ZIP in den Programmordner
+// (dort findet der normale ZIP-Modus sie und spielt alles ein).
+func autoFetchLatestZip(dir, current string) {
+	defer func() {
+		if r := recover(); r != nil {
+			fmt.Println("(Auto-Update: Fehler uebergangen:", r, ")")
+		}
+	}()
+	client := &http.Client{Timeout: 20 * time.Second}
+	req, err := http.NewRequest("GET",
+		"https://api.github.com/repos/"+autoRepo+"/releases/latest", nil)
+	if err != nil {
+		return
+	}
+	req.Header.Set("User-Agent", "BackUpUtility-Updater")
+	req.Header.Set("Accept", "application/vnd.github+json")
+	resp, err := client.Do(req)
+	if err != nil {
+		fmt.Println("(Auto-Update: GitHub nicht erreichbar — wird beim naechsten Start erneut geprueft)")
+		return
+	}
+	defer resp.Body.Close()
+	if resp.StatusCode != 200 {
+		fmt.Printf("(Auto-Update: GitHub antwortete HTTP %d — uebergangen)\n", resp.StatusCode)
+		return
+	}
+	var rel struct {
+		TagName string `json:"tag_name"`
+		Assets  []struct {
+			Name               string `json:"name"`
+			BrowserDownloadURL string `json:"browser_download_url"`
+		} `json:"assets"`
+	}
+	if err := json.NewDecoder(resp.Body).Decode(&rel); err != nil || rel.TagName == "" {
+		return
+	}
+	if compareSemver(rel.TagName, current) <= 0 {
+		return
+	}
+	for _, a := range rel.Assets {
+		if strings.HasSuffix(strings.ToLower(a.Name), "_windows.zip") {
+			dst := filepath.Join(dir, a.Name)
+			fmt.Println("Neue Version gefunden:", rel.TagName, "- lade herunter:", a.Name)
+			if err := download(a.BrowserDownloadURL, dst); err != nil {
+				fmt.Println("(Auto-Update: Download fehlgeschlagen — uebergangen:", err, ")")
+				return
+			}
+			fmt.Println("Download ok — das Update wird jetzt eingespielt.")
+			return
+		}
+	}
+}
+
+// autoRepo = GitHub-Repository fuer den Automatik-Check (-auto).
+const autoRepo = "H3ADHUNT3R87/backuputility"
